@@ -56,11 +56,11 @@
                 </Button>
             </Grid>
 
-            <!-- 2. Content Area (Map + QR Code) -->
+            <!-- 2. Content Area (Map + Step list + QR Code) -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="280"/>
+                    <ColumnDefinition Width="300"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Left Column: Interactive Map -->
@@ -72,7 +72,7 @@
                                       VerticalScrollBarVisibility="Auto" 
                                       PanningMode="Both">
 
-                            <!-- Canvas uses LayoutTransform for zooming -->
+                            <!-- Canvas uses LayoutTransform for zooming. Opacity is animated on floor changes. -->
                             <Canvas x:Name="MapCanvas" Width="1058" Height="1346" Background="Transparent"
                                     MouseLeftButtonDown="MapCanvas_MouseLeftButtonDown">
 
@@ -83,14 +83,43 @@
                                 <!-- The real SVG floor map -->
                                 <svgc:SvgViewbox x:Name="MapSvg" Width="1058" Height="1346" IsHitTestVisible="False" />
 
-                                <!-- The Walking Route Line -->
-                                <Polyline x:Name="RouteLine" Stroke="#2196F3" StrokeThickness="4" StrokeDashArray="2, 2" StrokeLineJoin="Round" IsHitTestVisible="False"/>
+                                <!-- White halo drawn underneath the route so it reads clearly over any floor color -->
+                                <Path x:Name="RouteHalo" Stroke="White" StrokeThickness="12"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Opacity="0.95" IsHitTestVisible="False"/>
 
-                                <!-- Fixed Kiosk Marker (You Are Here) -->
-                                <Ellipse x:Name="KioskPin" Width="20" Height="20" Fill="#2563EB" Stroke="White" StrokeThickness="3" IsHitTestVisible="False"/>
+                                <!-- The Walking Route Line: smoothed Path, solid stroke (the walking dot now carries the "flow" cue) -->
+                                <Path x:Name="RouteLine" Stroke="#2196F3" StrokeThickness="7"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      IsHitTestVisible="False"/>
+
+                                <!-- Fixed Kiosk Marker (You Are Here) - pulses continuously -->
+                                <Ellipse x:Name="KioskPin" Width="20" Height="20" Fill="#2563EB" Stroke="White" StrokeThickness="3"
+                                         RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform x:Name="KioskPinScale" ScaleX="1" ScaleY="1"/>
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
 
                                 <!-- Dynamic Shop Marker (Destination) -->
                                 <Ellipse x:Name="DestinationPin" Width="24" Height="24" Fill="#EF4444" Stroke="White" StrokeThickness="3" IsHitTestVisible="False"/>
+
+                                <!-- Animated walking dot: travels along the route path on a loop, rotating with the path's tangent -->
+                                <Canvas x:Name="WalkingDot" IsHitTestVisible="False">
+                                    <Canvas.RenderTransform>
+                                        <MatrixTransform x:Name="WalkingDotTransform"/>
+                                    </Canvas.RenderTransform>
+
+                                    <Ellipse Width="22" Height="22" Canvas.Left="-11" Canvas.Top="-11"
+                                             Fill="#2563EB" Stroke="White" StrokeThickness="3">
+                                        <Ellipse.Effect>
+                                            <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#2563EB" Opacity="0.65"/>
+                                        </Ellipse.Effect>
+                                    </Ellipse>
+
+                                    <!-- Small forward-pointing chevron so the dot itself shows heading, not just motion -->
+                                    <Polygon Points="-4,-9 4,-9 0,-16" Fill="White"/>
+                                </Canvas>
                             </Canvas>
                         </ScrollViewer>
 
@@ -117,17 +146,52 @@
                     </Grid>
                 </Border>
 
-                <!-- Right Column: QR Code Sidebar -->
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="Take it with you!" FontSize="24" FontWeight="Bold" Foreground="#0A192F" TextAlignment="Center" Margin="0,0,0,15"/>
+                <!-- Right Column: Step list (top) + QR code (bottom, pinned) -->
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                    <!-- The QR Code Image Container -->
-                    <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="2" CornerRadius="12" Padding="15">
-                        <Image x:Name="QrCodeImage" Width="180" Height="180"/>
+                    <TextBlock Grid.Row="0" Text="Your Route" FontSize="22" FontWeight="Bold"
+                               Foreground="#0A192F" Margin="0,0,0,10"/>
+
+                    <!-- Clickable, highlighted step list. Each item jumps straight to that floor's route. -->
+                    <Border Grid.Row="1" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10"
+                            Background="#F8FAFC" Padding="6" Margin="0,0,0,14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ListBox x:Name="StepList" BorderThickness="0" Background="Transparent">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Focusable" Value="False"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <ContentPresenter/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                        </ScrollViewer>
                     </Border>
 
-                    <TextBlock Text="Scan with your phone camera for live navigation." FontSize="18" Foreground="#64748B" TextWrapping="Wrap" TextAlignment="Center" Margin="0,15,0,0"/>
-                </StackPanel>
+                    <StackPanel Grid.Row="2" HorizontalAlignment="Center">
+                        <TextBlock Text="Take it with you!" FontSize="20" FontWeight="Bold" Foreground="#0A192F"
+                                   TextAlignment="Center" Margin="0,0,0,12"/>
+
+                        <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="2" CornerRadius="12" Padding="12">
+                            <Image x:Name="QrCodeImage" Width="150" Height="150"/>
+                        </Border>
+
+                        <TextBlock Text="Scan with your phone camera for live navigation." FontSize="14"
+                                   Foreground="#64748B" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Grid>
     </Border>

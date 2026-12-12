@@ -17,7 +17,7 @@ namespace SmartMall.Kiosk
         // Mobile React chatbot URL.
         // Update this IP if your computer's network IP changes.
         private const string ChatbotMobileUrl =
-            "http://10.19.46.1:5173/?mode=chatbot";
+            "http://10.155.106.1:5173/?mode=chatbot";
 
 
         public HelpWindow()
