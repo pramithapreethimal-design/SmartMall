@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="SmartMall.Admin.API/SmartMall.Admin.API.csproj" Id="e87210b9-7df9-4c0f-8640-5605359fe037" />
   <Project Path="SmartMall.API/SmartMall.API.csproj" />
   <Project Path="SmartMall.Kiosk/SmartMall.Kiosk.csproj" />
   <Project Path="SmartMall.Shared/SmartMall.Shared.csproj" Id="7a7bf7c0-d0d6-459a-89e7-2057b4ab9f75" />

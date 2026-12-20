@@ -1,0 +1,190 @@
+
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using SmartMall.Admin.API.Data;
+using SmartMall.Admin.API.Models;
+using System.Text;
+
+namespace SmartMall.Admin.API
+{
+    public class Program
+    {
+        public static async Task Main(string[] args)
+        {
+            var builder = WebApplication.CreateBuilder(args);
+
+            // ==========================================
+            // 1. DATABASE CONNECTION
+            // ==========================================
+
+            var adminConnection =
+                builder.Configuration.GetConnectionString("AdminConnection")
+                ?? throw new InvalidOperationException(
+                    "AdminConnection is missing.");
+
+            builder.Services.AddDbContext<AdminDbContext>(options =>
+                options.UseNpgsql(adminConnection));
+
+
+            // ==========================================
+            // 2. ASP.NET CORE IDENTITY
+            // ==========================================
+
+            builder.Services
+                .AddIdentity<ApplicationUser, IdentityRole>()
+                .AddEntityFrameworkStores<AdminDbContext>()
+                .AddDefaultTokenProviders();
+
+
+            // ==========================================
+            // 3. JWT AUTHENTICATION
+            // ==========================================
+
+            var jwtSettings = builder.Configuration.GetSection("Jwt");
+
+            var secretKey = jwtSettings["SecretKey"]
+                ?? throw new InvalidOperationException(
+                    "JWT SecretKey is not configured.");
+
+            var issuer = jwtSettings["Issuer"]
+                ?? throw new InvalidOperationException(
+                    "JWT Issuer is not configured.");
+
+            var audience = jwtSettings["Audience"]
+                ?? throw new InvalidOperationException(
+                    "JWT Audience is not configured.");
+
+            var expiryMinutes = jwtSettings.GetValue<int>("ExpiryMinutes");
+
+            if (Encoding.UTF8.GetByteCount(secretKey) < 32)
+            {
+                throw new InvalidOperationException(
+                    "JWT SecretKey must contain at least 32 bytes.");
+            }
+
+            if (expiryMinutes <= 0)
+            {
+                throw new InvalidOperationException(
+                    "JWT ExpiryMinutes must be greater than zero.");
+            }
+
+            var key = Encoding.UTF8.GetBytes(secretKey);
+
+            builder.Services
+                .AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme =
+                        JwtBearerDefaults.AuthenticationScheme;
+
+                    options.DefaultChallengeScheme =
+                        JwtBearerDefaults.AuthenticationScheme;
+                })
+                .AddJwtBearer(options =>
+                {
+                    options.TokenValidationParameters =
+                        new TokenValidationParameters
+                        {
+                            ValidateIssuer = true,
+                            ValidateAudience = true,
+                            ValidateLifetime = true,
+                            ValidateIssuerSigningKey = true,
+
+                            ValidIssuer = issuer,
+                            ValidAudience = audience,
+
+                            IssuerSigningKey =
+                                new SymmetricSecurityKey(key),
+
+                            ClockSkew = TimeSpan.FromSeconds(30)
+                        };
+                });
+
+
+            // ==========================================
+            // 4. AUTHORIZATION
+            // ==========================================
+
+            builder.Services.AddAuthorization();
+
+
+            // ==========================================
+            // 5. CONTROLLERS AND API DOCUMENTATION
+            // ==========================================
+
+            builder.Services.AddControllers();
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen();
+
+
+            // ==========================================
+            // 6. BUILD APPLICATION
+            // ==========================================
+
+            var app = builder.Build();
+
+
+            // ==========================================
+            // 7. DATABASE INITIALIZATION / SEEDING
+            // ==========================================
+
+            using (var scope = app.Services.CreateScope())
+            {
+                var services = scope.ServiceProvider;
+
+                var roleManager = services
+                    .GetRequiredService<RoleManager<IdentityRole>>();
+
+                var dbContext = services
+                    .GetRequiredService<AdminDbContext>();
+
+                await RoleSeeder.SeedRolesAsync(roleManager);
+
+                await PermissionSeeder.SeedPermissionsAsync(dbContext);
+
+                await RolePermissionSeeder.SeedRolePermissionsAsync(
+                    dbContext,
+                    roleManager);
+
+                var userManager = services
+                    .GetRequiredService<UserManager<ApplicationUser>>();
+
+                await AdminUserSeeder.SeedOwnerAsync(
+                    userManager,
+                    services.GetRequiredService<IConfiguration>());
+            }
+
+
+            // ==========================================
+            // 8. DEVELOPMENT API DOCUMENTATION
+            // ==========================================
+
+            if (app.Environment.IsDevelopment())
+            {
+                app.UseSwagger();
+                app.UseSwaggerUI();
+            }
+
+
+            // ==========================================
+            // 9. HTTP REQUEST PIPELINE
+            // ==========================================
+
+            app.UseHttpsRedirection();
+
+            app.UseAuthentication();
+
+            app.UseAuthorization();
+
+            app.MapControllers();
+
+
+            // ==========================================
+            // 10. RUN APPLICATION
+            // ==========================================
+
+            await app.RunAsync();
+        }
+    }
+}
