@@ -25,6 +25,7 @@ namespace SmartMall.API.Data
         public DbSet<ParkingRate> ParkingRates { get; set; }
         public DbSet<Vehicle> Vehicles { get; set; }
         public DbSet<ParkingSession> ParkingSessions { get; set; }
+        public DbSet<ParkingCamera> ParkingCameras { get; set; }
         public DbSet<Promotion> Promotions { get; set; }
         public DbSet<NavigationSession> NavigationSessions { get; set; }
 

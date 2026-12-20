@@ -3,8 +3,8 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
-
 from pathlib import Path
+from threading import Lock
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -23,11 +23,7 @@ sys.path.insert(0, str(SRC_FOLDER))
 import app as anpr
 
 from camera import Camera
-from config import (
-    CAMERA_ID,
-    CAMERA_ZONE,
-    OCR_INTERVAL,
-)
+from config import OCR_INTERVAL
 from debug_logger import DebugLogger
 from detector import PlateDetector
 from ocr_engine import OCREngine
@@ -43,8 +39,8 @@ model = None
 reader = None
 initialization_error = None
 
-# Only one customer can use the USB camera at a time.
-search_lock = __import__("threading").Lock()
+# Only one customer can use the camera at a time.
+search_lock = Lock()
 
 
 # --------------------------------------------------
@@ -54,6 +50,11 @@ search_lock = __import__("threading").Lock()
 class FindCarRequest(BaseModel):
     licensePlate: str = Field(min_length=1, max_length=20)
     timeoutSeconds: int = Field(default=20, ge=5, le=60)
+
+    cameraId: str = Field(min_length=1, max_length=50)
+    deviceIndex: int = Field(ge=0)
+
+    zone: str = Field(min_length=1, max_length=100)
 
 
 # --------------------------------------------------
@@ -90,8 +91,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SmartMall ANPR API",
-    description="Live vehicle search using the SmartMall ANPR camera.",
-    version="1.0.0",
+    description="Live vehicle search using SmartMall parking cameras.",
+    version="1.1.0",
     lifespan=lifespan
 )
 
@@ -147,8 +148,7 @@ def health_check():
 
     return {
         "status": "ready",
-        "service": "SmartMall ANPR API",
-        "cameraId": CAMERA_ID
+        "service": "SmartMall ANPR API"
     }
 
 
@@ -171,7 +171,7 @@ def find_car(request: FindCarRequest):
             }
         )
 
-    # Prevent simultaneous access to the USB camera.
+    # Prevent simultaneous camera access.
     if not search_lock.acquire(blocking=False):
         return JSONResponse(
             status_code=409,
@@ -201,16 +201,16 @@ def find_car(request: FindCarRequest):
                 }
             )
 
-        target_info = matcher.parse_vehicle_number(
-            target_plate
-        )
-
         print("\nSmartMall vehicle search started.")
         print("Target:", target_plate)
+        print("Camera:", request.cameraId)
+        print("Device index:", request.deviceIndex)
+        print("Parking zone:", request.zone)
 
         debug_logger = DebugLogger()
 
-        camera = Camera()
+        # Use the camera index received from ASP.NET.
+        camera = Camera(request.deviceIndex)
 
         detector = PlateDetector(
             model,
@@ -334,8 +334,8 @@ def find_car(request: FindCarRequest):
                         return {
                             "status": "found",
                             "licensePlate": target_plate,
-                            "cameraId": CAMERA_ID,
-                            "zone": CAMERA_ZONE,
+                            "cameraId": request.cameraId,
+                            "zone": request.zone,
                             "message": "Your vehicle has been located."
                         }
 

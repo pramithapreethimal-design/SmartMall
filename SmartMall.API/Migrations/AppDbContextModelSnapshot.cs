@@ -311,6 +311,45 @@ namespace SmartMall.API.Migrations
                     b.ToTable("NavigationSessions");
                 });
 
+            modelBuilder.Entity("SmartMall.API.Models.ParkingCamera", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CameraId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CameraName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CameraType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("DeviceIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ParkingZoneId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StreamUrl")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParkingZoneId");
+
+                    b.ToTable("ParkingCameras");
+                });
+
             modelBuilder.Entity("SmartMall.API.Models.ParkingFloor", b =>
                 {
                     b.Property<int>("Id")
@@ -630,6 +669,17 @@ namespace SmartMall.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Floor");
+                });
+
+            modelBuilder.Entity("SmartMall.API.Models.ParkingCamera", b =>
+                {
+                    b.HasOne("SmartMall.API.Models.ParkingZone", "ParkingZone")
+                        .WithMany()
+                        .HasForeignKey("ParkingZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ParkingZone");
                 });
 
             modelBuilder.Entity("SmartMall.API.Models.ParkingSession", b =>

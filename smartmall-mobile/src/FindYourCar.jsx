@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import api from "./api/axios";
 import "./FindYourCar.css";
@@ -9,13 +10,12 @@ export default function FindYourCar() {
   const [isSearching, setIsSearching] = useState(false);
 
   async function handleSubmit(event) {
-    // Keep the browser on this page when the form is submitted.
     event.preventDefault();
 
-    // Clear the previous result and remove spaces around the plate.
     setError("");
     setParkingDetails(null);
-    const plate = licensePlate.trim();
+
+    const plate = licensePlate.trim().toUpperCase();
 
     if (!plate) {
       setError("Please enter your vehicle number plate.");
@@ -25,23 +25,53 @@ export default function FindYourCar() {
     setIsSearching(true);
 
     try {
-      // Encode the plate so it can be used safely in the URL path.
-      const response = await api.get(
-        `/Parking/find-car/${encodeURIComponent(plate)}`
+      // Send the vehicle number to the live ANPR endpoint.
+      const response = await api.post(
+        "/Parking/find-car-live",
+        {
+          licensePlate: plate,
+        }
       );
 
-      setParkingDetails(response.data);
-    } catch (requestError) {
-      if (requestError.response?.status === 404) {
+      if (response.data.status === "found") {
+        setParkingDetails(response.data);
+      } else {
         setError(
-          requestError.response.data?.message ||
-            "No parking details found for this vehicle."
+          response.data.message ||
+            "Your vehicle could not be located. Please try again."
+        );
+      }
+    } catch (requestError) {
+      const status = requestError.response?.status;
+      const responseData = requestError.response?.data;
+
+      if (status === 404) {
+        setError(
+          responseData?.message ||
+            "Your vehicle was not found. Please try again."
+        );
+      } else if (status === 503) {
+        setError(
+          responseData?.message ||
+            "ANPR camera service is unavailable."
+        );
+      } else if (status === 504) {
+        setError(
+          responseData?.message ||
+            "Vehicle search timed out. Please try again."
+        );
+      } else if (status === 400) {
+        setError(
+          responseData?.message ||
+            "Please enter a valid vehicle number plate."
         );
       } else {
-        setError("Could not look up your vehicle. Please try again.");
+        setError(
+          responseData?.message ||
+            "Could not look up your vehicle. Please try again."
+        );
       }
     } finally {
-      // Enable the form again whether the search succeeded or failed.
       setIsSearching(false);
     }
   }
@@ -53,7 +83,10 @@ export default function FindYourCar() {
         <p>Find where you parked at SmartMall</p>
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="vehicle-plate">Vehicle Number Plate</label>
+          <label htmlFor="vehicle-plate">
+            Vehicle Number Plate
+          </label>
+
           <input
             id="vehicle-plate"
             name="licensePlate"
@@ -77,15 +110,18 @@ export default function FindYourCar() {
         {parkingDetails && (
           <section aria-live="polite">
             <h2>Your Car Location</h2>
+
+            <p>{parkingDetails.message}</p>
+
             <dl>
+              <dt>Vehicle Number Plate</dt>
+              <dd>{parkingDetails.licensePlate}</dd>
+
               <dt>Parking Zone</dt>
-              <dd>{parkingDetails.zoneName}</dd>
+              <dd>{parkingDetails.zone}</dd>
 
-              <dt>Parking Slot</dt>
-              <dd>{parkingDetails.slotNumber}</dd>
-
-              <dt>Entry Time</dt>
-              <dd>{new Date(parkingDetails.entryTime).toLocaleString()}</dd>
+              <dt>Camera ID</dt>
+              <dd>{parkingDetails.cameraId}</dd>
             </dl>
           </section>
         )}

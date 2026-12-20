@@ -11,15 +11,18 @@ from config import (
 
 class Camera:
 
-    def __init__(self):
+    def __init__(self, camera_index=None):
+        self.camera_index = (
+            CAMERA_INDEX if camera_index is None else camera_index
+        )
         self.capture = None
 
     def start(self):
 
-        print("\nConnecting to USB camera...")
+        print(f"\nConnecting to USB camera: {self.camera_index}...")
 
         self.capture = cv2.VideoCapture(
-            CAMERA_INDEX,
+            self.camera_index,
             cv2.CAP_DSHOW
         )
 
@@ -29,7 +32,7 @@ class Camera:
             self.capture = None
 
             raise RuntimeError(
-                "Cannot open USB camera. Check CAMERA_INDEX."
+                f"Cannot open USB camera index {self.camera_index}."
             )
 
         self.capture.set(

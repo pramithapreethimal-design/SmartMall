@@ -46,6 +46,16 @@ namespace SmartMall.API
                     }));
             builder.Services.AddScoped<SearchService>();
             builder.Services.AddHttpClient();
+            builder.Services.AddHttpClient<AnprService>(client =>
+            {
+                var anprUrl = builder.Configuration["ANPRService:BaseUrl"];
+
+                client.BaseAddress = new Uri(
+                    anprUrl!.TrimEnd('/') + "/"
+                );
+
+                client.Timeout = TimeSpan.FromSeconds(70);
+            });
             var app = builder.Build();
 
             if (app.Environment.IsDevelopment())

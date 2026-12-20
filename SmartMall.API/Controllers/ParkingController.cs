@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartMall.API.Data;
+using SmartMall.API.Services;
+using System.Net;
 
 namespace SmartMall.API.Controllers
 {
@@ -10,10 +12,14 @@ namespace SmartMall.API.Controllers
     public class ParkingController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly AnprService _anprService;
 
-        public ParkingController(AppDbContext context)
+        public ParkingController(
+            AppDbContext context,
+            AnprService anprService)
         {
             _context = context;
+            _anprService = anprService;
         }
 
         // GET: api/Parking/zones
@@ -48,6 +54,7 @@ namespace SmartMall.API.Controllers
             return Ok(rates);
         }
 
+        // Existing database-based Find My Car
         // GET: api/Parking/find-car/ABC-1234
         [HttpGet("find-car/{licensePlate}")]
         public async Task<IActionResult> FindCar(string licensePlate)
@@ -62,7 +69,6 @@ namespace SmartMall.API.Controllers
 
             string plate = licensePlate.Trim();
 
-            // 1. Find vehicle by number plate
             var vehicle = await _context.Vehicles
                 .FirstOrDefaultAsync(v =>
                     v.LicensePlate.ToLower() == plate.ToLower());
@@ -75,7 +81,6 @@ namespace SmartMall.API.Controllers
                 });
             }
 
-            // 2. Find the latest parking session
             var session = await _context.ParkingSessions
                 .Where(s => s.VehicleId == vehicle.Id)
                 .OrderByDescending(s => s.EntryTime)
@@ -89,7 +94,6 @@ namespace SmartMall.API.Controllers
                 });
             }
 
-            // 3. Find parking slot
             var slot = await _context.ParkingSlots
                 .FirstOrDefaultAsync(s =>
                     s.Id == session.ParkingSlotId);
@@ -102,12 +106,10 @@ namespace SmartMall.API.Controllers
                 });
             }
 
-            // 4. Find parking zone
             var zone = await _context.ParkingZones
                 .FirstOrDefaultAsync(z =>
                     z.Id == slot.ParkingZoneId);
 
-            // 5. Return vehicle parking details
             return Ok(new
             {
                 vehicleId = vehicle.Id,
@@ -119,5 +121,68 @@ namespace SmartMall.API.Controllers
                 isOccupied = slot.IsOccupied
             });
         }
+
+        // POST: api/Parking/find-car-live
+        // Live vehicle recognition using ANPR camera
+        [HttpPost("find-car-live")]
+        public async Task<IActionResult> FindCarLive(
+            [FromBody] FindCarLiveRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (request == null ||
+                string.IsNullOrWhiteSpace(request.LicensePlate))
+            {
+                return BadRequest(new
+                {
+                    status = "invalid_plate",
+                    message = "Please enter a valid vehicle number plate."
+                });
+            }
+
+            try
+            {
+                var result = await _anprService.FindCarAsync(
+                    request.LicensePlate.Trim(),
+                    cancellationToken
+                );
+
+                return new ContentResult
+                {
+                    StatusCode = (int)result.StatusCode,
+                    Content = result.Content,
+                    ContentType = "application/json"
+                };
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(499, new
+                {
+                    status = "cancelled",
+                    message = "Vehicle search was cancelled."
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(504, new
+                {
+                    status = "timeout",
+                    message = "The vehicle search took too long. Please try again."
+                });
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(503, new
+                {
+                    status = "service_unavailable",
+                    message = "The ANPR camera service is unavailable."
+                });
+            }
+        }
+    }
+
+    public class FindCarLiveRequest
+    {
+        public string LicensePlate { get; set; } = string.Empty;
     }
 }
