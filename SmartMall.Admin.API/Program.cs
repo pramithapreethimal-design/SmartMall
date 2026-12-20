@@ -1,8 +1,10 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using SmartMall.Admin.API.Authorization;
 using SmartMall.Admin.API.Data;
 using SmartMall.Admin.API.Models;
 using System.Text;
@@ -106,7 +108,16 @@ namespace SmartMall.Admin.API
             // 4. AUTHORIZATION
             // ==========================================
 
+            // Permission-based authorization
             builder.Services.AddAuthorization();
+
+            builder.Services.AddSingleton<
+                IAuthorizationPolicyProvider,
+                PermissionPolicyProvider>();
+
+            builder.Services.AddSingleton<
+                IAuthorizationHandler,
+                PermissionAuthorizationHandler>();
 
 
             // ==========================================
