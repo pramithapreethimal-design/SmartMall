@@ -44,6 +44,153 @@ function splitRouteByFloor(path) {
   return segments;
 }
 
+
+// Generate turn-by-turn navigation instructions
+function generateTurnInstructions(nodes) {
+
+  const instructions = [];
+
+  if (nodes.length < 2) {
+    return ["You are already here."];
+  }
+
+  instructions.push("Head straight ahead");
+
+  const turnThresholdDegrees = 25;
+
+  for (let i = 1; i < nodes.length - 1; i++) {
+
+    const prev = nodes[i - 1];
+    const curr = nodes[i];
+    const next = nodes[i + 1];
+
+    // Calculate movement direction
+    const v1 = {
+      x: curr.x - prev.x,
+      y: curr.y - prev.y
+    };
+
+    const v2 = {
+      x: next.x - curr.x,
+      y: next.y - curr.y
+    };
+
+    // Calculate angle between two directions
+    const cross = v1.x * v2.y - v1.y * v2.x;
+
+    const dot = v1.x * v2.x + v1.y * v2.y;
+
+    const angleDeg =
+      Math.atan2(cross, dot) * 180 / Math.PI;
+
+    // Ignore small direction changes
+    if (Math.abs(angleDeg) < turnThresholdDegrees) {
+      continue;
+    }
+
+    // Identify left or right turn
+    const direction = angleDeg > 0 ? "right" : "left";
+
+    instructions.push(`Turn ${direction}`);
+  }
+
+  instructions.push("Continue to the destination");
+
+  return instructions;
+}
+
+
+function buildSmoothRoute(nodes, cornerRadius = 18) {
+
+  if (!nodes || nodes.length < 2) return "";
+
+  if (nodes.length === 2) {
+    return `M ${nodes[0].x} ${nodes[0].y}
+            L ${nodes[1].x} ${nodes[1].y}`;
+  }
+
+  let path = `M ${nodes[0].x} ${nodes[0].y}`;
+
+  for (let i = 1; i < nodes.length - 1; i++) {
+
+    const prev = nodes[i - 1];
+    const curr = nodes[i];
+    const next = nodes[i + 1];
+
+    const distance = (a, b) =>
+      Math.hypot(b.x - a.x, b.y - a.y);
+
+    const pointTowards = (from, to, distance) => {
+      const total = Math.hypot(
+        to.x - from.x,
+        to.y - from.y
+      );
+
+      if (total === 0) return from;
+
+      const t = distance / total;
+
+      return {
+        x: from.x + (to.x - from.x) * t,
+        y: from.y + (to.y - from.y) * t
+      };
+    };
+
+    const d1 = distance(curr, prev);
+    const d2 = distance(curr, next);
+
+    const radius = Math.min(
+      cornerRadius,
+      d1 / 2,
+      d2 / 2
+    );
+
+    const before = pointTowards(curr, prev, radius);
+    const after = pointTowards(curr, next, radius);
+
+    path += ` L ${before.x} ${before.y}`;
+    path += ` Q ${curr.x} ${curr.y} ${after.x} ${after.y}`;
+  }
+
+  const last = nodes[nodes.length - 1];
+
+  path += ` L ${last.x} ${last.y}`;
+
+  return path;
+}
+
+// Generate directional arrows along the route
+function getRouteArrows(nodes, arrowCount = 5) {
+  if (!nodes || nodes.length < 2) return [];
+
+  const arrows = [];
+
+  const totalSegments = nodes.length - 1;
+  const count = Math.min(arrowCount, totalSegments);
+
+  for (let i = 0; i < count; i++) {
+    const index = Math.floor(
+      ((i + 0.5) / count) * totalSegments
+    );
+
+    const start = nodes[index];
+    const end = nodes[index + 1];
+
+    const angle =
+      Math.atan2(end.y - start.y, end.x - start.x) *
+      (180 / Math.PI);
+
+    arrows.push({
+      x: (start.x + end.x) / 2,
+      y: (start.y + end.y) / 2,
+      angle,
+    });
+  }
+
+  return arrows;
+}
+
+
 export default function App() {
 
     // Read query parameters from the current URL.
@@ -156,6 +303,12 @@ function ShopNavigation() {
   const segments = splitRouteByFloor(route);
   const segment = segments[segmentIndex];
 
+
+  // Generate instructions for the current floor
+  const instructions = segment
+    ? generateTurnInstructions(segment.nodes)
+    : [];
+
   const floor = segment
     ? FLOOR_MAPS[segment.floorId]
     : null;
@@ -166,123 +319,203 @@ function ShopNavigation() {
   const nextSegment = segments[segmentIndex + 1];
   const destination = route[route.length - 1];
 
+  const params = new URLSearchParams(window.location.search);
+const shopName = params.get("shop");
+
   const start = segment?.nodes[0];
   const end = segment?.nodes[segment.nodes.length - 1];
 
-  return (
-    <main className="navigation-page">
-      <h1>SmartMall Navigation</h1>
+ 
+return (
+  <main className="navigation-page">
 
-      <p className="navigation-status" role="status">
-        {status}
-      </p>
+    <h1>SmartMall Navigation</h1>
 
-      {segment && floor && (
-        <>
-          <h2>Route to {destination.name}</h2>
+    <p className="navigation-status" role="status">
+      {status}
+    </p>
 
-          <p className="navigation-step">
-            Step {segmentIndex + 1} of {segments.length}
-            {" — "}
-            {floor.name}
-          </p>
+    {segment && floor && (
+      <>
+        <h2>Route to {shopName || destination.name}</h2>
 
-          <svg
-            className="navigation-map"
-            viewBox={`0 0 ${floor.width} ${floor.height}`}
-            role="img"
-            aria-label={`Navigation route on ${floor.name}`}
-          >
-            {/* Fit the floor SVG inside the kiosk canvas size. */}
-            <image
-              href={floor.image}
-              x="0"
-              y="0"
-              width={floor.width}
-              height={floor.height}
-              preserveAspectRatio="xMidYMid meet"
-            />
+        <div className="navigation-layout">
 
-            {/* Draw an animated dashed route on the current floor. */}
-            {segment.nodes.length > 1 && (
-              <polyline
-                points={segment.nodes
-                  .map((node) => `${node.x},${node.y}`)
-                  .join(" ")}
-                fill="none"
-                stroke="#0066ff"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="12 12"
-              >
-                <animate
-                  attributeName="stroke-dashoffset"
-                  from="48"
-                  to="0"
-                  dur="2s"
-                  repeatCount="indefinite"
-                />
-              </polyline>
-            )}
+          {/* LEFT SIDE - FLOOR MAP */}
+          <div className="map-panel">
 
-            {/* Kiosk or arrival point on the current floor. */}
-            <circle
-              cx={start.x}
-              cy={start.y}
-              r="10"
-              fill={isFirstSegment ? "green" : "#0066ff"}
-              stroke="white"
-              strokeWidth="3"
-            />
+            <p className="navigation-step">
+              {floor.name}
+            </p>
 
-            {/* Destination or connection to the next floor. */}
-            <circle
-              cx={end.x}
-              cy={end.y}
-              r="12"
-              fill={isLastSegment ? "orange" : "#7c3aed"}
-              stroke="white"
-              strokeWidth="3"
-            />
-          </svg>
-
-          <p className="navigation-instruction">
-            {isLastSegment
-              ? `Destination on this floor: ${destination.name}`
-              : `Follow the route to the floor connection, then continue to ${
-                  FLOOR_MAPS[nextSegment.floorId].name
-                }.`}
-          </p>
-
-          {route.length === 1 && (
-            <p>You are already at the destination.</p>
-          )}
-
-          <div className="navigation-controls">
-            <button
-              type="button"
-              disabled={isFirstSegment}
-              onClick={() => setSegmentIndex(segmentIndex - 1)}
+            <svg
+              className="navigation-map"
+              viewBox={`0 0 ${floor.width} ${floor.height}`}
+              role="img"
+              aria-label={`Navigation route on ${floor.name}`}
             >
-              Previous step
-            </button>
 
-            <button
-              type="button"
-              disabled={isLastSegment}
-              onClick={() => setSegmentIndex(segmentIndex + 1)}
-            >
-              Next step
-            </button>
+              {/* Floor map */}
+              <image
+                href={floor.image}
+                x="0"
+                y="0"
+                width={floor.width}
+                height={floor.height}
+                preserveAspectRatio="xMidYMid meet"
+              />
+
+
+              {/* Smooth blue route line */}
+              {segment.nodes.length > 1 && (
+                <>
+                  <path
+                    d={buildSmoothRoute(segment.nodes, 18)}
+                    fill="none"
+                    stroke="#0066ff"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Directional arrows */}
+                  {getRouteArrows(segment.nodes, 5).map((arrow, index) => (
+                    <path
+                      key={index}
+                      d="M -7 -6 L 0 0 L -7 6"
+                      transform={`translate(${arrow.x}, ${arrow.y}) rotate(${arrow.angle})`}
+                      fill="none"
+                      stroke="white"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                </>
+              )}
+              {/* Moving blue dot */}
+              {segment.nodes.length > 1 && (
+                <circle
+                  r="7"
+                  fill="#0066ff"
+                  stroke="white"
+                  strokeWidth="3"
+                >
+                  <animateMotion
+                    dur="5s"
+                    repeatCount="indefinite"
+                    path={buildSmoothRoute(segment.nodes, 18)}
+                  />
+                </circle>
+              )}
+
+              {/* Starting point */}
+              <circle
+                cx={start.x}
+                cy={start.y}
+                r="10"
+                fill={isFirstSegment ? "green" : "#0066ff"}
+                stroke="white"
+                strokeWidth="3"
+              />
+
+              {/* Destination / Floor connection */}
+              <circle
+                cx={end.x}
+                cy={end.y}
+                r="12"
+                fill={isLastSegment ? "red" : "#7c3aed"}
+                stroke="white"
+                strokeWidth="3"
+              />
+
+            </svg>
+
+            <p className="navigation-legend">
+              Green — Starting point · Blue — Route ·
+              Purple — Floor connection · Red — Destination
+            </p>
+
           </div>
 
-          <p className="navigation-legend">
-            Green — kiosk · Blue — route or floor arrival ·
-            Purple — floor connection · Orange — destination
-          </p>
-        </>
-      )}
-    </main>
-  );
-}
+
+          {/* RIGHT SIDE - ROUTE INSTRUCTIONS */}
+          <div className="route-panel">
+
+            <h2>Your Route</h2>
+
+            <p className="navigation-step">
+              Step {segmentIndex + 1} of {segments.length}
+            </p>
+
+            {/* Turn-by-turn instructions */}
+            <div className="route-instructions">
+
+              {instructions.map((instruction, index) => (
+
+                <div
+                  className={`route-instruction-item ${
+                    index === 0 ? "active" : ""
+                  }`}
+                  key={index}
+                >
+
+                  <span className="instruction-number">
+                    {index + 1}
+                  </span>
+
+                  <p>{instruction}</p>
+
+                </div>
+
+              ))}
+
+            </div>
+
+            {/* Floor information */}
+            {isLastSegment ? (
+              <p className="navigation-instruction">
+                Arrive at {shopName || destination.name}
+              </p>
+            ) : (
+              <p className="navigation-instruction">
+                After this floor, continue to{" "}
+                {FLOOR_MAPS[nextSegment.floorId].name}.
+              </p>
+            )}
+
+            {route.length === 1 && (
+              <p>You are already at the destination.</p>
+            )}
+
+            {/* Navigation controls */}
+            <div className="navigation-controls">
+
+              <button
+                type="button"
+                disabled={isFirstSegment}
+                onClick={() => setSegmentIndex(segmentIndex - 1)}
+              >
+                Previous step
+              </button>
+
+              <button
+                type="button"
+                disabled={isLastSegment}
+                onClick={() => setSegmentIndex(segmentIndex + 1)}
+              >
+                Next step
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+      </>
+    )}
+
+  </main>
+);
+
+} 

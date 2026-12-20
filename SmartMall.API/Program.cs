@@ -20,7 +20,7 @@ namespace SmartMall.API
     {
         policy.WithOrigins(
             "http://localhost:5173",
-            "http://10.155.106.1:5173"
+            "http://10.197.120.123:5173"
         )
         .AllowAnyHeader()
         .AllowAnyMethod();

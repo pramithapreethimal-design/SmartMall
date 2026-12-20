@@ -67,3 +67,140 @@
     font-size: 28px;
   }
 }
+
+
+/* Main two-column navigation layout */
+
+.navigation-layout {
+  display: grid;
+  grid-template-columns: 2fr 0.85fr;
+  gap: 24px;
+  align-items: start;
+}
+
+/* Map section */
+
+.map-panel {
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+}
+
+.map-panel .navigation-map {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Route instruction panel */
+
+.route-panel {
+  width: 100%;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.route-panel h2 {
+  margin-top: 0;
+  color: #0f172a;
+}
+
+/* Individual instructions */
+
+.route-instruction-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.route-instruction-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.instruction-number {
+  min-width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+
+.route-instruction-item p {
+  margin: 0;
+  color: #334155;
+}
+
+/* Mobile and tablet responsive */
+
+@media (max-width: 768px) {
+
+  .navigation-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .map-panel {
+    width: 100%;
+  }
+
+  .route-panel {
+    width: 100%;
+    padding: 16px;
+  }
+
+}
+
+
+/* Route Instructions Alignment */
+
+.route-instruction-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.instruction-number {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+
+.route-instruction-item p {
+  margin: 0;
+  text-align: left;
+  color: #334155;
+  line-height: 1.5;
+}
