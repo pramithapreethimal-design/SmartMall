@@ -159,7 +159,10 @@ namespace SmartMall.Admin.API
             {
                 options.AddPolicy("SmartMallAdminFrontend", policy =>
                 {
-                    policy.WithOrigins("http://localhost:5174")
+                    policy.WithOrigins(
+                         "http://localhost:5173",
+                         "http://localhost:5174"
+                         )
                           .AllowAnyHeader()
                           .AllowAnyMethod();
                 });

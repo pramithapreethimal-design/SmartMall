@@ -208,15 +208,15 @@ function AdminManagement() {
             </label>
 
             <input
-              id="admin-password"
-              type="password"
-              name="password"
-              value={form.password}
-              onChange={handleChange}
-              placeholder="Enter temporary password"
-              minLength={8}
-              required
-            />
+                id="admin-password"
+                type="password"
+                name="password"
+                value={form.password}
+                onChange={handleChange}
+                placeholder="Enter temporary password (minimum 12 characters)"
+                minLength={12}
+                required
+/>
 
             <label>
               Assign Roles

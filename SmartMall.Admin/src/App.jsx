@@ -1,10 +1,28 @@
 
 import { useState } from 'react'
 import api from './services/api'
-import Dashboard from './pages/Dashboard'
+
+import OwnerDashboard from './pages/dashboards/OwnerDashboard'
+import ParkingDashboard from './pages/dashboards/ParkingDashboard'
+import SecurityDashboard from './pages/dashboards/SecurityDashboard'
+import MarketingDashboard from './pages/dashboards/MarketingDashboard'
+import TechnicalDashboard from './pages/dashboards/TechnicalDashboard'
+import MallManagerDashboard from './pages/dashboards/MallManagerDashboard'
+
 import AdminManagement from './pages/AdminManagement'
 import ShopsManagement from './pages/ShopsManagement'
+
 import './App.css'
+
+// Select the dashboard when an admin has multiple roles.
+const dashboardPriority = [
+  'mallowner',
+  'mallmanager',
+  'parkingmanager',
+  'securityofficer',
+  'marketingmanager',
+  'technicalofficer'
+]
 
 function App() {
   const [activePage, setActivePage] = useState('Dashboard')
@@ -45,8 +63,8 @@ function App() {
       const adminData = {
         email: data.email,
         fullName: data.fullName,
-        roles: data.roles,
-        permissions: data.permissions
+        roles: data.roles || [],
+        permissions: data.permissions || []
       }
 
       sessionStorage.setItem('accessToken', data.accessToken)
@@ -78,6 +96,48 @@ function App() {
 
   const hasPermission = (permission) =>
     admin?.permissions?.includes(permission)
+
+  // Identify the correct dashboard using the admin's roles.
+  const getDashboard = () => {
+    const userRoles = (admin?.roles || []).map(role =>
+      String(role).trim().toLowerCase()
+    )
+
+    const selectedRole = dashboardPriority.find(role =>
+      userRoles.includes(role)
+    )
+
+    switch (selectedRole) {
+      case 'mallowner':
+        return <OwnerDashboard admin={admin} />
+
+      case 'mallmanager':
+        return <MallManagerDashboard admin={admin} />
+
+      case 'parkingmanager':
+        return <ParkingDashboard admin={admin} />
+
+      case 'securityofficer':
+        return <SecurityDashboard admin={admin} />
+
+      case 'marketingmanager':
+        return <MarketingDashboard admin={admin} />
+
+      case 'technicalofficer':
+        return <TechnicalDashboard admin={admin} />
+
+      default:
+        return (
+          <main className="dashboard-content">
+            <h1 className="dashboard-title">Dashboard Access</h1>
+            <p className="dashboard-subtitle">
+              Your account does not have an assigned dashboard role.
+              Please contact the Mall Owner.
+            </p>
+          </main>
+        )
+    }
+  }
 
   if (admin) {
     return (
@@ -130,9 +190,7 @@ function App() {
           )}
         </div>
 
-        {activePage === 'Dashboard' && (
-          <Dashboard admin={admin} />
-        )}
+        {activePage === 'Dashboard' && getDashboard()}
 
         {activePage === 'Admin Management' &&
           hasPermission('admins.view') && (
