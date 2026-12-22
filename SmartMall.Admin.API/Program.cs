@@ -126,6 +126,13 @@ namespace SmartMall.Admin.API
             // ==========================================
 
             builder.Services.AddControllers();
+            builder.Services.AddHttpClient("MainApi", client =>
+            {
+                var baseUrl = builder.Configuration["MainApi:BaseUrl"];
+
+                client.BaseAddress = new Uri(baseUrl!);
+                client.Timeout = TimeSpan.FromSeconds(30);
+            });
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen(options =>
             {
