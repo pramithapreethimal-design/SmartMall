@@ -142,5 +142,94 @@ namespace SmartMall.API.Controllers
             });
         }
 
+
+        [HttpPut("shops/{id:int}")]
+        public async Task<IActionResult> UpdateShop(int id, ShopDTO shopDto)
+        {
+            if (string.IsNullOrWhiteSpace(shopDto.Name) ||
+                string.IsNullOrWhiteSpace(shopDto.UnitNumber))
+            {
+                return BadRequest(new
+                {
+                    message = "Shop name and unit number are required."
+                });
+            }
+
+            if (shopDto.FloorId <= 0 || shopDto.CategoryId <= 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Valid FloorId and CategoryId are required."
+                });
+            }
+
+            var shop = await _context.Shops.FindAsync(id);
+
+            if (shop == null)
+            {
+                return NotFound(new
+                {
+                    message = "Shop not found."
+                });
+            }
+
+            var floorExists = await _context.Floors
+                .AnyAsync(f => f.Id == shopDto.FloorId);
+
+            if (!floorExists)
+            {
+                return BadRequest(new
+                {
+                    message = "The selected floor does not exist."
+                });
+            }
+
+            var categoryExists = await _context.Categories
+                .AnyAsync(c => c.Id == shopDto.CategoryId);
+
+            if (!categoryExists)
+            {
+                return BadRequest(new
+                {
+                    message = "The selected category does not exist."
+                });
+            }
+
+            if (shopDto.MapNodeId.HasValue)
+            {
+                var mapNodeExists = await _context.MapNodes
+                    .AnyAsync(m => m.Id == shopDto.MapNodeId.Value);
+
+                if (!mapNodeExists)
+                {
+                    return BadRequest(new
+                    {
+                        message = "The selected map node does not exist."
+                    });
+                }
+            }
+
+            shop.Name = shopDto.Name;
+            shop.Description = shopDto.Description;
+            shop.ImageUrl = shopDto.ImageUrl;
+            shop.UnitNumber = shopDto.UnitNumber;
+            shop.FloorId = shopDto.FloorId;
+            shop.CategoryId = shopDto.CategoryId;
+            shop.MapNodeId = shopDto.MapNodeId;
+            shop.OpenTime = shopDto.OpenTime;
+            shop.CloseTime = shopDto.CloseTime;
+            shop.HotlineNumber = shopDto.HotlineNumber;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                message = "Shop updated successfully.",
+                shopId = shop.Id
+            });
+        }
+
+
     }
 }

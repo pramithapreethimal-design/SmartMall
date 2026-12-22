@@ -83,5 +83,36 @@ namespace SmartMall.Admin.API.Controllers
                 });
             }
         }
+
+        [HttpPut("{id:int}")]
+        [Authorize(Policy = "Permission:shops.manage")]
+        public async Task<IActionResult> UpdateShop(int id, [FromBody] CreateShopRequestDto shopDto)
+        {
+            var client = _httpClientFactory.CreateClient("MainApi");
+
+            try
+            {
+                var response = await client.PutAsJsonAsync(
+                    $"internal/admin/shops/{id}",
+                    shopDto
+                );
+
+                var responseBody = await response.Content.ReadAsStringAsync();
+
+                return new ContentResult
+                {
+                    StatusCode = (int)response.StatusCode,
+                    Content = responseBody,
+                    ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json"
+                };
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(502, new
+                {
+                    message = "Could not connect to Main API."
+                });
+            }
+        }
     }
 }

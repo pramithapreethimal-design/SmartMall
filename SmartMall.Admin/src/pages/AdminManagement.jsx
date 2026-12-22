@@ -2,22 +2,28 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 
+const initialForm = {
+  fullName: '',
+  email: '',
+  password: '',
+  roles: []
+}
+
 function AdminManagement() {
   const [admins, setAdmins] = useState([])
   const [availableRoles, setAvailableRoles] = useState([])
+
+  const [form, setForm] = useState(initialForm)
+
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-  const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const [form, setForm] = useState({
-    email: '',
-    fullName: '',
-    password: '',
-    roles: []
-  })
+  const [showForm, setShowForm] = useState(false)
 
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  // Load admins and roles
   const loadData = async () => {
     try {
       setLoading(true)
@@ -30,7 +36,7 @@ function AdminManagement() {
 
       setAdmins(adminsResponse.data)
 
-      // Exclude the old misspelled duplicate role.
+      // Remove the old misspelled duplicate role
       const validRoles = rolesResponse.data.filter(
         role => role.name !== 'MarketngManager'
       )
@@ -39,7 +45,7 @@ function AdminManagement() {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        'Unable to load administrators or roles.'
+        'Failed to load admin information.'
       )
     } finally {
       setLoading(false)
@@ -50,6 +56,7 @@ function AdminManagement() {
     loadData()
   }, [])
 
+  // Handle input changes
   const handleChange = (e) => {
     const { name, value } = e.target
 
@@ -59,16 +66,37 @@ function AdminManagement() {
     }))
   }
 
-  const handleRoleChange = (role) => {
-    setForm(previous => ({
-      ...previous,
-      roles: previous.roles.includes(role)
-        ? previous.roles.filter(item => item !== role)
-        : [...previous.roles, role]
-    }))
+  // Handle role selection
+  const handleRoleChange = (roleName) => {
+    setForm(previous => {
+      const alreadySelected = previous.roles.includes(roleName)
+
+      return {
+        ...previous,
+        roles: alreadySelected
+          ? previous.roles.filter(role => role !== roleName)
+          : [...previous.roles, roleName]
+      }
+    })
   }
 
-  const handleCreate = async (e) => {
+  // Open create form
+  const handleCreateClick = () => {
+    setForm({ ...initialForm })
+    setError('')
+    setSuccess('')
+    setShowForm(true)
+  }
+
+  // Cancel create form
+  const handleCancel = () => {
+    setShowForm(false)
+    setForm({ ...initialForm })
+    setError('')
+  }
+
+  // Create admin
+  const handleSubmit = async (e) => {
     e.preventDefault()
 
     setSaving(true)
@@ -76,24 +104,23 @@ function AdminManagement() {
     setSuccess('')
 
     try {
-      await api.post('/admins', form)
-
-      setSuccess('Administrator created successfully!')
-
-      setForm({
-        email: '',
-        fullName: '',
-        password: '',
-        roles: []
+      await api.post('/admins', {
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        roles: form.roles
       })
 
+      setSuccess('Admin account created successfully!')
+
       setShowForm(false)
+      setForm({ ...initialForm })
 
       await loadData()
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        'Failed to create administrator.'
+        'Failed to create admin account.'
       )
     } finally {
       setSaving(false)
@@ -101,128 +128,225 @@ function AdminManagement() {
   }
 
   return (
-    <main className="dashboard-content">
+    <div className="dashboard-content">
+
+      {/* Page Header */}
       <div className="admin-page-header">
+
         <div>
-          <h1 className="dashboard-title">Admin Management</h1>
+          <h1 className="dashboard-title">
+            Admin Management
+          </h1>
+
           <p className="dashboard-subtitle">
-            Manage SmartMall administrator accounts.
+            Manage administrator accounts and assign system roles.
           </p>
         </div>
 
         <button
+          type="button"
           className="create-admin-button"
-          onClick={() => setShowForm(!showForm)}
+          onClick={handleCreateClick}
         >
-          {showForm ? 'Cancel' : '+ Add Administrator'}
+          + Create New Admin
         </button>
+
       </div>
 
-      {success && <p className="admin-success">{success}</p>}
-      {error && <p className="admin-error">{error}</p>}
-
-      {showForm && (
-        <form className="admin-form" onSubmit={handleCreate}>
-          <h2>Create Administrator</h2>
-
-          <label>Full Name</label>
-          <input
-            name="fullName"
-            value={form.fullName}
-            onChange={handleChange}
-            required
-          />
-
-          <label>Email</label>
-          <input
-            type="email"
-            name="email"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-
-          <label>Temporary Password</label>
-          <input
-            type="password"
-            name="password"
-            value={form.password}
-            onChange={handleChange}
-            minLength={8}
-            required
-          />
-
-          <label>Assign Roles</label>
-
-          <div className="role-checkboxes">
-            {availableRoles.length === 0 ? (
-              <p>No roles available.</p>
-            ) : (
-              availableRoles.map(role => (
-                <label key={role.id}>
-                  <input
-                    type="checkbox"
-                    checked={form.roles.includes(role.name)}
-                    onChange={() => handleRoleChange(role.name)}
-                  />
-                  {role.name}
-                </label>
-              ))
-            )}
-          </div>
-
-          <button type="submit" disabled={saving}>
-            {saving ? 'Creating...' : 'Create Administrator'}
-          </button>
-        </form>
+      {/* Success Message */}
+      {success && (
+        <p className="admin-success">
+          {success}
+        </p>
       )}
 
+      {/* Error Message */}
+      {error && (
+        <p className="admin-error">
+          {error}
+        </p>
+      )}
+
+      {/* Create Admin Form */}
+      {showForm && (
+        <section className="admin-form">
+
+          <h2>Create New Admin</h2>
+
+          <form onSubmit={handleSubmit}>
+
+            <label htmlFor="admin-fullname">
+              Full Name
+            </label>
+
+            <input
+              id="admin-fullname"
+              type="text"
+              name="fullName"
+              value={form.fullName}
+              onChange={handleChange}
+              placeholder="Enter full name"
+              required
+            />
+
+            <label htmlFor="admin-email">
+              Email Address
+            </label>
+
+            <input
+              id="admin-email"
+              type="email"
+              name="email"
+              value={form.email}
+              onChange={handleChange}
+              placeholder="Enter email address"
+              required
+            />
+
+            <label htmlFor="admin-password">
+              Password
+            </label>
+
+            <input
+              id="admin-password"
+              type="password"
+              name="password"
+              value={form.password}
+              onChange={handleChange}
+              placeholder="Enter temporary password"
+              minLength={8}
+              required
+            />
+
+            <label>
+              Assign Roles
+            </label>
+
+            {availableRoles.length === 0 ? (
+              <p className="dashboard-message">
+                No roles available.
+              </p>
+            ) : (
+              <div className="role-checkboxes">
+
+                {availableRoles
+                  .filter(role => role.name !== 'MallOwner')
+                  .map(role => (
+                    <label key={role.id}>
+
+                      <input
+                        type="checkbox"
+                        checked={form.roles.includes(role.name)}
+                        onChange={() => handleRoleChange(role.name)}
+                      />
+
+                      {role.name}
+
+                    </label>
+                  ))}
+
+              </div>
+            )}
+
+            <div className="admin-form-actions">
+
+              <button
+                type="button"
+                className="admin-cancel-button"
+                onClick={handleCancel}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving || form.roles.length === 0}
+              >
+                {saving ? 'Creating...' : 'Create Admin'}
+              </button>
+
+            </div>
+
+          </form>
+
+        </section>
+      )}
+
+      {/* Admin List */}
+      <div className="admin-list-heading">
+        <h2>All Administrators</h2>
+        <span>{admins.length} admins</span>
+      </div>
+
       {loading ? (
-        <p>Loading administrators...</p>
+        <p className="dashboard-message">
+          Loading administrators...
+        </p>
+      ) : admins.length === 0 ? (
+        <p className="dashboard-message">
+          No administrator accounts found.
+        </p>
       ) : (
+
         <div className="admin-table-container">
+
           <table className="admin-table">
+
             <thead>
               <tr>
                 <th>Full Name</th>
-                <th>Email</th>
-                <th>Roles</th>
+                <th>Email Address</th>
+                <th>Assigned Roles</th>
                 <th>Status</th>
               </tr>
             </thead>
 
             <tbody>
-              {admins.length === 0 ? (
-                <tr>
-                  <td colSpan="4">No administrators found.</td>
+
+              {admins.map(admin => (
+
+                <tr key={admin.id}>
+
+                  <td>
+                    <strong>{admin.fullName}</strong>
+                  </td>
+
+                  <td>{admin.email}</td>
+
+                  <td>
+                    <div className="admin-role-list">
+                      {admin.roles?.length > 0
+                        ? admin.roles.join(', ')
+                        : 'No roles assigned'}
+                    </div>
+                  </td>
+
+                  <td>
+                    <span
+                      className={
+                        admin.isActive
+                          ? 'status-active'
+                          : 'status-inactive'
+                      }
+                    >
+                      {admin.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+
                 </tr>
-              ) : (
-                admins.map(admin => (
-                  <tr key={admin.id}>
-                    <td>{admin.fullName}</td>
-                    <td>{admin.email}</td>
-                    <td>
-                      {admin.roles?.join(', ') || 'No roles'}
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          admin.isActive
-                            ? 'status-active'
-                            : 'status-inactive'
-                        }
-                      >
-                        {admin.isActive ? 'Active' : 'Deactivated'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
+
+              ))}
+
             </tbody>
+
           </table>
+
         </div>
+
       )}
-    </main>
+
+    </div>
   )
 }
 
