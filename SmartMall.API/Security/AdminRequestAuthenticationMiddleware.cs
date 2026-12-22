@@ -75,7 +75,9 @@ namespace SmartMall.API.Security
 
             var valid = validator.IsValid(
                 context.Request.Method,
-                context.Request.Path.Value ?? "/",
+                context.Request.PathBase +
+                context.Request.Path +
+                context.Request.QueryString,
                 timestamp,
                 nonce,
                 bodyHash,

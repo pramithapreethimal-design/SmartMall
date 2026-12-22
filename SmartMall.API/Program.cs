@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartMall.API.Security;
 using SmartMall.API.Services;
 
 namespace SmartMall.API
@@ -11,7 +12,12 @@ namespace SmartMall.API
 
             // Add services to the container.
             builder.Services.AddControllers();
-           
+            builder.Services.AddSingleton<
+            AdminRequestSignatureValidator>();
+
+            builder.Services.AddSingleton<
+                AdminRequestReplayProtection>();
+
 
 
             builder.Services.AddCors(options =>
@@ -76,8 +82,9 @@ namespace SmartMall.API
 }
             app.UseCors("SmartMallFrontend");
 
-            app.UseAuthorization();
+            app.UseMiddleware<AdminRequestAuthenticationMiddleware>();
 
+            app.UseAuthorization();
             app.MapControllers();
 
             app.MapGet("/api/health", () =>

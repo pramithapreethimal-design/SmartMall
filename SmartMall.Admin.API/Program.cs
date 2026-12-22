@@ -9,6 +9,7 @@ using SmartMall.Admin.API.Authorization;
 using SmartMall.Admin.API.Data;
 using SmartMall.Admin.API.Models;
 using System.Text;
+using SmartMall.Admin.API.Security;
 
 namespace SmartMall.Admin.API
 {
@@ -84,26 +85,54 @@ namespace SmartMall.Admin.API
                     options.DefaultChallengeScheme =
                         JwtBearerDefaults.AuthenticationScheme;
                 })
-                .AddJwtBearer(options =>
-                {
-                    options.TokenValidationParameters =
-                        new TokenValidationParameters
-                        {
-                            ValidateIssuer = true,
-                            ValidateAudience = true,
-                            ValidateLifetime = true,
-                            ValidateIssuerSigningKey = true,
 
-                            ValidIssuer = issuer,
-                            ValidAudience = audience,
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters =
+        new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
 
-                            IssuerSigningKey =
-                                new SymmetricSecurityKey(key),
+            ValidIssuer = issuer,
+            ValidAudience = audience,
 
-                            ClockSkew = TimeSpan.FromSeconds(30)
-                        };
-                });
+            IssuerSigningKey =
+                new SymmetricSecurityKey(key),
 
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+    options.Events = new JwtBearerEvents
+    {
+        OnAuthenticationFailed = context =>
+        {
+            var logger = context.HttpContext.RequestServices
+                .GetRequiredService<ILogger<Program>>();
+
+            logger.LogError(
+                context.Exception,
+                "JWT authentication failed.");
+
+            return Task.CompletedTask;
+        },
+
+        OnChallenge = context =>
+        {
+            var logger = context.HttpContext.RequestServices
+                .GetRequiredService<ILogger<Program>>();
+
+            logger.LogWarning(
+                "JWT challenge: {Error}. {Description}",
+                context.Error,
+                context.ErrorDescription);
+
+            return Task.CompletedTask;
+        }
+    };
+});
 
             // ==========================================
             // 4. AUTHORIZATION
@@ -125,14 +154,31 @@ namespace SmartMall.Admin.API
             // 5. CONTROLLERS AND API DOCUMENTATION
             // ==========================================
 
+
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("SmartMallAdminFrontend", policy =>
+                {
+                    policy.WithOrigins("http://localhost:5174")
+                          .AllowAnyHeader()
+                          .AllowAnyMethod();
+                });
+            });
+
+
             builder.Services.AddControllers();
+            builder.Services.AddTransient<AdminRequestSigningHandler>();
+
             builder.Services.AddHttpClient("MainApi", client =>
             {
-                var baseUrl = builder.Configuration["MainApi:BaseUrl"];
+                var baseUrl = builder.Configuration["MainApi:BaseUrl"]
+                    ?? throw new InvalidOperationException(
+                        "MainApi:BaseUrl is missing.");
 
-                client.BaseAddress = new Uri(baseUrl!);
+                client.BaseAddress = new Uri(baseUrl);
                 client.Timeout = TimeSpan.FromSeconds(30);
-            });
+            })
+            .AddHttpMessageHandler<AdminRequestSigningHandler>();
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen(options =>
             {
@@ -208,6 +254,7 @@ namespace SmartMall.Admin.API
             // ==========================================
 
             app.UseHttpsRedirection();
+            app.UseCors("SmartMallAdminFrontend");
 
             app.UseAuthentication();
 
