@@ -1,11 +1,20 @@
-﻿namespace SmartMall.API.Models
+﻿using System;
+
+namespace SmartMall.API.Models
 {
     public class ParkingRate
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
 
-        public string VehicleType { get; set; } = string.Empty;
+        public string RateName { get; set; } = string.Empty;
 
-        public decimal RatePerHour { get; set; }
+        public decimal HourlyRate { get; set; }
+
+        public DateTime EffectiveFrom { get; set; }
+
+        public DateTime? EffectiveTo { get; set; }
+
+        public bool IsActive { get; set; } = true;
     }
 }
+

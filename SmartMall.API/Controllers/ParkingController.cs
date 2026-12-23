@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartMall.API.Data;
@@ -13,13 +12,16 @@ namespace SmartMall.API.Controllers
     {
         private readonly AppDbContext _context;
         private readonly AnprService _anprService;
+        private readonly ParkingService _parkingService;
 
         public ParkingController(
             AppDbContext context,
-            AnprService anprService)
+            AnprService anprService,
+            ParkingService parkingService)
         {
             _context = context;
             _anprService = anprService;
+            _parkingService = parkingService;
         }
 
         // GET: api/Parking/zones
@@ -42,8 +44,25 @@ namespace SmartMall.API.Controllers
         [HttpGet("floors")]
         public async Task<IActionResult> GetFloors()
         {
-            var floors = await _context.ParkingFloors.ToListAsync();
+            // Include is required here: TotalSpots/AvailableSpots are
+            // [NotMapped] computed properties, so without the related
+            // zones/slots loaded they'd come back as 0.
+            var floors = await _context.ParkingFloors
+                .Include(f => f.ParkingZones)
+                    .ThenInclude(z => z.ParkingSlots)
+                .ToListAsync();
+
             return Ok(floors);
+        }
+
+        // GET: api/Parking/floors/5/spots
+        // Lightweight version of the above when you just need the counts,
+        // without pulling every zone/slot back.
+        [HttpGet("floors/{parkingFloorId:int}/spots")]
+        public async Task<IActionResult> GetFloorSpots(int parkingFloorId)
+        {
+            var (total, available) = await _parkingService.GetFloorSpotCountsAsync(parkingFloorId);
+            return Ok(new { total, available });
         }
 
         // GET: api/Parking/rates
@@ -52,6 +71,36 @@ namespace SmartMall.API.Controllers
         {
             var rates = await _context.ParkingRates.ToListAsync();
             return Ok(rates);
+        }
+
+        // POST: api/Parking/check-in
+        [HttpPost("check-in")]
+        public async Task<IActionResult> CheckIn([FromBody] CheckInRequest request)
+        {
+            try
+            {
+                var session = await _parkingService.CheckInAsync(request.VehicleId, request.ParkingSlotId);
+                return Ok(session);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        // POST: api/Parking/check-out/5
+        [HttpPost("check-out/{sessionId:int}")]
+        public async Task<IActionResult> CheckOut(int sessionId)
+        {
+            try
+            {
+                var session = await _parkingService.CheckOutAsync(sessionId);
+                return Ok(session);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         // Existing database-based Find My Car
@@ -81,8 +130,10 @@ namespace SmartMall.API.Controllers
                 });
             }
 
+            // Only the vehicle's ACTIVE session counts for "where is it now" -
+            // a closed session (ExitTime set) means the car has already left.
             var session = await _context.ParkingSessions
-                .Where(s => s.VehicleId == vehicle.Id)
+                .Where(s => s.VehicleId == vehicle.Id && s.ExitTime == null)
                 .OrderByDescending(s => s.EntryTime)
                 .FirstOrDefaultAsync();
 
@@ -90,7 +141,7 @@ namespace SmartMall.API.Controllers
             {
                 return NotFound(new
                 {
-                    message = "No parking session found for this vehicle."
+                    message = "This vehicle isn't currently parked (no active session)."
                 });
             }
 
@@ -179,6 +230,12 @@ namespace SmartMall.API.Controllers
                 });
             }
         }
+    }
+
+    public class CheckInRequest
+    {
+        public int VehicleId { get; set; }
+        public int ParkingSlotId { get; set; }
     }
 
     public class FindCarLiveRequest
