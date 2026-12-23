@@ -14,7 +14,6 @@ import ShopsManagement from './pages/ShopsManagement'
 
 import './App.css'
 
-// Select the dashboard when an admin has multiple roles.
 const dashboardPriority = [
   'mallowner',
   'mallmanager',
@@ -95,9 +94,8 @@ function App() {
   }
 
   const hasPermission = (permission) =>
-    admin?.permissions?.includes(permission)
+    admin?.permissions?.includes(permission) ?? false
 
-  // Identify the correct dashboard using the admin's roles.
   const getDashboard = () => {
     const userRoles = (admin?.roles || []).map(role =>
       String(role).trim().toLowerCase()
@@ -142,6 +140,7 @@ function App() {
   if (admin) {
     return (
       <div className="app-layout">
+
         <header className="dashboard-header">
           <div className="header-brand">
             <div className="brand-icon">S</div>
@@ -164,6 +163,7 @@ function App() {
         </header>
 
         <div className="dashboard-navigation">
+
           <button
             onClick={() => setActivePage('Dashboard')}
             className={activePage === 'Dashboard' ? 'active' : ''}
@@ -174,7 +174,9 @@ function App() {
           {hasPermission('admins.view') && (
             <button
               onClick={() => setActivePage('Admin Management')}
-              className={activePage === 'Admin Management' ? 'active' : ''}
+              className={
+                activePage === 'Admin Management' ? 'active' : ''
+              }
             >
               Admin Management
             </button>
@@ -183,11 +185,14 @@ function App() {
           {hasPermission('shops.view') && (
             <button
               onClick={() => setActivePage('Shops Management')}
-              className={activePage === 'Shops Management' ? 'active' : ''}
+              className={
+                activePage === 'Shops Management' ? 'active' : ''
+              }
             >
               Shops Management
             </button>
           )}
+
         </div>
 
         {activePage === 'Dashboard' && getDashboard()}
@@ -201,6 +206,7 @@ function App() {
           hasPermission('shops.view') && (
             <ShopsManagement />
           )}
+
       </div>
     )
   }
@@ -208,6 +214,7 @@ function App() {
   return (
     <div className="login-container">
       <div className="login-card">
+
         <div className="brand">
           <div className="login-brand-icon">S</div>
           <h1>SmartMall</h1>
@@ -254,6 +261,7 @@ function App() {
         <p className="footer-text">
           SmartMall Admin Management System
         </p>
+
       </div>
     </div>
   )

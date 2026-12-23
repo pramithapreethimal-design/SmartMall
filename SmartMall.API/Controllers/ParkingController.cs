@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartMall.API.Data;
 using SmartMall.API.Services;
-using System.Net;
 
 namespace SmartMall.API.Controllers
 {
@@ -28,7 +27,16 @@ namespace SmartMall.API.Controllers
         [HttpGet("zones")]
         public async Task<IActionResult> GetZones()
         {
-            var zones = await _context.ParkingZones.ToListAsync();
+            var zones = await _context.ParkingZones
+                .AsNoTracking()
+                .Select(z => new
+                {
+                    z.Id,
+                    z.Name,
+                    z.ParkingFloorId
+                })
+                .ToListAsync();
+
             return Ok(zones);
         }
 
@@ -36,7 +44,20 @@ namespace SmartMall.API.Controllers
         [HttpGet("slots")]
         public async Task<IActionResult> GetSlots()
         {
-            var slots = await _context.ParkingSlots.ToListAsync();
+            var slots = await _context.ParkingSlots
+                .AsNoTracking()
+                .Select(s => new
+                {
+                    s.Id,
+                    s.SlotNumber,
+                    s.ParkingZoneId,
+
+                    IsOccupied = _context.ParkingSessions.Any(session =>
+                        session.ParkingSlotId == s.Id &&
+                        session.ExitTime == null)
+                })
+                .ToListAsync();
+
             return Ok(slots);
         }
 
@@ -44,42 +65,90 @@ namespace SmartMall.API.Controllers
         [HttpGet("floors")]
         public async Task<IActionResult> GetFloors()
         {
-            // Include is required here: TotalSpots/AvailableSpots are
-            // [NotMapped] computed properties, so without the related
-            // zones/slots loaded they'd come back as 0.
             var floors = await _context.ParkingFloors
-                .Include(f => f.ParkingZones)
-                    .ThenInclude(z => z.ParkingSlots)
+                .AsNoTracking()
+                .Select(f => new
+                {
+                    f.Id,
+                    f.Name,
+                    f.FloorId,
+
+                    TotalSpots = f.ParkingZones
+                        .SelectMany(z => z.ParkingSlots)
+                        .Count(),
+
+                    AvailableSpots = f.ParkingZones
+                        .SelectMany(z => z.ParkingSlots)
+                        .Count(slot => !_context.ParkingSessions.Any(session =>
+                            session.ParkingSlotId == slot.Id &&
+                            session.ExitTime == null)),
+
+                    OccupiedSpots = f.ParkingZones
+                        .SelectMany(z => z.ParkingSlots)
+                        .Count(slot => _context.ParkingSessions.Any(session =>
+                            session.ParkingSlotId == slot.Id &&
+                            session.ExitTime == null)),
+
+                    ParkingZones = f.ParkingZones
+                        .Select(z => new
+                        {
+                            z.Id,
+                            z.Name,
+                            z.ParkingFloorId
+                        })
+                        .ToList()
+                })
                 .ToListAsync();
 
             return Ok(floors);
         }
 
         // GET: api/Parking/floors/5/spots
-        // Lightweight version of the above when you just need the counts,
-        // without pulling every zone/slot back.
         [HttpGet("floors/{parkingFloorId:int}/spots")]
         public async Task<IActionResult> GetFloorSpots(int parkingFloorId)
         {
-            var (total, available) = await _parkingService.GetFloorSpotCountsAsync(parkingFloorId);
-            return Ok(new { total, available });
+            var (total, available) =
+                await _parkingService.GetFloorSpotCountsAsync(parkingFloorId);
+
+            return Ok(new
+            {
+                total,
+                available,
+                occupied = total - available
+            });
         }
 
         // GET: api/Parking/rates
         [HttpGet("rates")]
         public async Task<IActionResult> GetRates()
         {
-            var rates = await _context.ParkingRates.ToListAsync();
+            var rates = await _context.ParkingRates
+                .AsNoTracking()
+                .Select(r => new
+                {
+                    r.Id,
+                    r.RateName,
+                    r.HourlyRate,
+                    r.EffectiveFrom,
+                    r.EffectiveTo,
+                    r.IsActive
+                })
+                .ToListAsync();
+
             return Ok(rates);
         }
 
         // POST: api/Parking/check-in
         [HttpPost("check-in")]
-        public async Task<IActionResult> CheckIn([FromBody] CheckInRequest request)
+        public async Task<IActionResult> CheckIn(
+            [FromBody] CheckInRequest request)
         {
             try
             {
-                var session = await _parkingService.CheckInAsync(request.VehicleId, request.ParkingSlotId);
+                var session = await _parkingService.CheckInAsync(
+                    request.VehicleId,
+                    request.ParkingSlotId);
+
                 return Ok(session);
             }
             catch (InvalidOperationException ex)
@@ -94,7 +163,9 @@ namespace SmartMall.API.Controllers
         {
             try
             {
-                var session = await _parkingService.CheckOutAsync(sessionId);
+                var session =
+                    await _parkingService.CheckOutAsync(sessionId);
+
                 return Ok(session);
             }
             catch (InvalidOperationException ex)
@@ -103,7 +174,6 @@ namespace SmartMall.API.Controllers
             }
         }
 
-        // Existing database-based Find My Car
         // GET: api/Parking/find-car/ABC-1234
         [HttpGet("find-car/{licensePlate}")]
         public async Task<IActionResult> FindCar(string licensePlate)
@@ -119,6 +189,7 @@ namespace SmartMall.API.Controllers
             string plate = licensePlate.Trim();
 
             var vehicle = await _context.Vehicles
+                .AsNoTracking()
                 .FirstOrDefaultAsync(v =>
                     v.LicensePlate.ToLower() == plate.ToLower());
 
@@ -130,10 +201,11 @@ namespace SmartMall.API.Controllers
                 });
             }
 
-            // Only the vehicle's ACTIVE session counts for "where is it now" -
-            // a closed session (ExitTime set) means the car has already left.
             var session = await _context.ParkingSessions
-                .Where(s => s.VehicleId == vehicle.Id && s.ExitTime == null)
+                .AsNoTracking()
+                .Where(s =>
+                    s.VehicleId == vehicle.Id &&
+                    s.ExitTime == null)
                 .OrderByDescending(s => s.EntryTime)
                 .FirstOrDefaultAsync();
 
@@ -146,6 +218,7 @@ namespace SmartMall.API.Controllers
             }
 
             var slot = await _context.ParkingSlots
+                .AsNoTracking()
                 .FirstOrDefaultAsync(s =>
                     s.Id == session.ParkingSlotId);
 
@@ -158,6 +231,7 @@ namespace SmartMall.API.Controllers
             }
 
             var zone = await _context.ParkingZones
+                .AsNoTracking()
                 .FirstOrDefaultAsync(z =>
                     z.Id == slot.ParkingZoneId);
 
@@ -169,12 +243,11 @@ namespace SmartMall.API.Controllers
                 zoneName = zone?.Name ?? "Unknown",
                 slotNumber = slot.SlotNumber,
                 entryTime = session.EntryTime,
-                isOccupied = slot.IsOccupied
+                isOccupied = true
             });
         }
 
         // POST: api/Parking/find-car-live
-        // Live vehicle recognition using ANPR camera
         [HttpPost("find-car-live")]
         public async Task<IActionResult> FindCarLive(
             [FromBody] FindCarLiveRequest request,
@@ -229,6 +302,52 @@ namespace SmartMall.API.Controllers
                     message = "The ANPR camera service is unavailable."
                 });
             }
+        }
+
+        // GET: api/Parking/dashboard-summary  <-- MOVED HERE from Admin DashboardController
+        [HttpGet("dashboard-summary")]
+        public async Task<IActionResult> GetDashboardSummary()
+        {
+            var totalSpaces = await _context.ParkingSlots
+                .AsNoTracking()
+                .CountAsync();
+
+            var occupiedSpaces = await _context.ParkingSessions
+                .AsNoTracking()
+                .Where(s => s.ExitTime == null && s.ParkingSlotId != null)
+                .Select(s => s.ParkingSlotId)
+                .Distinct()
+                .CountAsync();
+
+            var totalZones = await _context.ParkingZones
+                .AsNoTracking()
+                .CountAsync();
+
+            var totalFloors = await _context.ParkingFloors
+                .AsNoTracking()
+                .CountAsync();
+
+            var vehiclesCurrentlyInside = await _context.ParkingSessions
+                .AsNoTracking()
+                .Where(s => s.ExitTime == null)
+                .Select(s => s.VehicleId)
+                .Distinct()
+                .CountAsync();
+
+            var activeCameras = await _context.ParkingCameras
+                .AsNoTracking()
+                .CountAsync(c => c.IsActive);
+
+            return Ok(new
+            {
+                totalParkingSpaces = totalSpaces,
+                occupiedSpaces,
+                availableSpaces = totalSpaces - occupiedSpaces,
+                totalZones,
+                totalFloors,
+                vehiclesCurrentlyInside,
+                activeCameras
+            });
         }
     }
 

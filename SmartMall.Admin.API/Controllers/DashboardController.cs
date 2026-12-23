@@ -1,5 +1,4 @@
-﻿
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -93,47 +92,27 @@ namespace SmartMall.Admin.API.Controllers
             return Ok(activities);
         }
 
-        // PARKING MANAGER DASHBOARD - NEW
+        // PARKING MANAGER DASHBOARD
         [HttpGet("parking-summary")]
         public async Task<IActionResult> GetParkingSummary(
             CancellationToken cancellationToken)
         {
             try
             {
-                var mainApi = _httpClientFactory
-                    .CreateClient("MainApi");
+                var mainApi = _httpClientFactory.CreateClient("MainApi");
 
-                var slotsTask =
-                    mainApi.GetFromJsonAsync<List<ParkingSlotResponse>>(
-                        "api/Parking/slots", cancellationToken);
+                var response = await mainApi.GetFromJsonAsync<ParkingDashboardSummaryDto>(
+                    "api/Parking/dashboard-summary",
+                    cancellationToken
+                );
 
-                var zonesTask =
-                    mainApi.GetFromJsonAsync<List<ParkingZoneResponse>>(
-                        "api/Parking/zones", cancellationToken);
-
-                var floorsTask =
-                    mainApi.GetFromJsonAsync<List<ParkingFloorResponse>>(
-                        "api/Parking/floors", cancellationToken);
-
-                await Task.WhenAll(
-                    slotsTask, zonesTask, floorsTask);
-
-                var slots = await slotsTask ?? new();
-                var zones = await zonesTask ?? new();
-                var floors = await floorsTask ?? new();
-
-                var totalSpaces = slots.Count;
-                var occupiedSpaces = slots.Count(s => s.IsOccupied);
-
-                var response = new ParkingDashboardSummaryDto
+                if (response == null)
                 {
-                    TotalParkingSpaces = totalSpaces,
-                    OccupiedSpaces = occupiedSpaces,
-                    AvailableSpaces = totalSpaces - occupiedSpaces,
-                    TotalZones = zones.Count,
-                    TotalFloors = floors.Count,
-                    ActiveCameras = null
-                };
+                    return StatusCode(
+                        StatusCodes.Status502BadGateway,
+                        new { message = "Main API returned an empty response." }
+                    );
+                }
 
                 return Ok(response);
             }
@@ -144,7 +123,8 @@ namespace SmartMall.Admin.API.Controllers
                     new
                     {
                         message = "Unable to retrieve parking data from Main API."
-                    });
+                    }
+                );
             }
             catch (TaskCanceledException)
                 when (!cancellationToken.IsCancellationRequested)
@@ -154,30 +134,9 @@ namespace SmartMall.Admin.API.Controllers
                     new
                     {
                         message = "Main API parking data request timed out."
-                    });
+                    }
+                );
             }
-        }
-
-        // Main API response models
-        private class ParkingSlotResponse
-        {
-            public int Id { get; set; }
-            public string SlotNumber { get; set; } = string.Empty;
-            public bool IsOccupied { get; set; }
-            public int ParkingZoneId { get; set; }
-        }
-
-        private class ParkingZoneResponse
-        {
-            public int Id { get; set; }
-            public string Name { get; set; } = string.Empty;
-            public int ParkingFloorId { get; set; }
-        }
-
-        private class ParkingFloorResponse
-        {
-            public int Id { get; set; }
-            public string Name { get; set; } = string.Empty;
         }
     }
 }
