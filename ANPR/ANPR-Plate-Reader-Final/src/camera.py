@@ -21,10 +21,8 @@ class Camera:
 
         print(f"\nConnecting to USB camera: {self.camera_index}...")
 
-        self.capture = cv2.VideoCapture(
-            self.camera_index,
-            cv2.CAP_DSHOW
-        )
+        # Use OpenCV's automatic backend selection
+        self.capture = cv2.VideoCapture(self.camera_index)
 
         if not self.capture.isOpened():
 

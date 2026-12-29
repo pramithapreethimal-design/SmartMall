@@ -51,3 +51,30 @@
   color: white;
   font-weight: 600;
 }
+
+
+.live-camera-section {
+  margin-top: 25px;
+  padding-top: 20px;
+  border-top: 1px solid #ddd;
+}
+
+.live-camera-section h2 {
+  margin-bottom: 10px;
+}
+
+.live-camera-feed {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 200px;
+  object-fit: contain;
+  background: #111;
+  border-radius: 12px;
+  margin-top: 15px;
+}
+
+.find-car-error {
+  color: #d32f2f;
+  margin-top: 12px;
+}

@@ -318,3 +318,6 @@ Set the debug interval/count in `config.py` (`DEBUG_SAVE_INTERVAL`,
 `MAX_DEBUG_IMAGES`). Saved crops and per-method OCR input images land in
 the folder configured by `DEBUG_FOLDER`, printed at startup. Use these to
 see exactly what EasyOCR was fed when a reading looks wrong.
+
+
+uvicorn service.anpr_api:app --host 0.0.0.0 --port 8001
