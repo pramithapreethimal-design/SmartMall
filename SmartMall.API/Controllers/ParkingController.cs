@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartMall.API.Data;
+using SmartMall.API.Models;
 using SmartMall.API.Services;
 
 namespace SmartMall.API.Controllers
@@ -247,7 +248,7 @@ namespace SmartMall.API.Controllers
             });
         }
 
-        // POST: api/Parking/find-car-live
+
         [HttpPost("find-car-live")]
         public async Task<IActionResult> FindCarLive(
             [FromBody] FindCarLiveRequest request,
@@ -263,10 +264,59 @@ namespace SmartMall.API.Controllers
                 });
             }
 
+            // Find an active USB tracking camera.
+            var camera = await _context.ParkingCameras
+                .AsNoTracking()
+                .Where(c =>
+                    c.IsActive &&
+                    c.SourceType == "USB" &&
+                    c.CameraRole == ParkingCameraRole.Tracking)
+                .OrderBy(c => c.Id)
+                .Select(c => new
+                {
+                    c.CameraCode,
+                    c.SourceReference,
+                    ZoneName = c.ParkingZone == null
+                        ? null
+                        : c.ParkingZone.Name
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (camera == null)
+            {
+                return StatusCode(503, new
+                {
+                    status = "camera_unavailable",
+                    message = "No active USB tracking camera is configured."
+                });
+            }
+
+            // USB SourceReference must contain a numeric device index.
+            if (!int.TryParse(camera.SourceReference, out int deviceIndex))
+            {
+                return BadRequest(new
+                {
+                    status = "invalid_camera",
+                    message = "The USB camera source reference must contain a valid device index."
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(camera.ZoneName))
+            {
+                return BadRequest(new
+                {
+                    status = "invalid_camera",
+                    message = "The selected camera is not assigned to a parking zone."
+                });
+            }
+
             try
             {
                 var result = await _anprService.FindCarAsync(
                     request.LicensePlate.Trim(),
+                    camera.CameraCode,
+                    deviceIndex,
+                    camera.ZoneName,
                     cancellationToken
                 );
 
@@ -303,6 +353,127 @@ namespace SmartMall.API.Controllers
                 });
             }
         }
+
+
+
+
+        // GET: api/Parking/live-stream
+        [HttpGet("live-stream")]
+        public async Task<IActionResult> LiveStream(
+            CancellationToken cancellationToken)
+        {
+            // Find the active USB tracking camera.
+            var camera = await _context.ParkingCameras
+                .AsNoTracking()
+                .Where(c =>
+                    c.IsActive &&
+                    c.SourceType == "USB" &&
+                    c.CameraRole == ParkingCameraRole.Tracking)
+                .OrderBy(c => c.Id)
+                .Select(c => new
+                {
+                    c.SourceReference,
+                    ZoneName = c.ParkingZone == null
+                        ? null
+                        : c.ParkingZone.Name
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (camera == null)
+            {
+                return StatusCode(503, new
+                {
+                    status = "camera_unavailable",
+                    message = "No active USB tracking camera is configured."
+                });
+            }
+
+            // Validate USB camera device index.
+            if (!int.TryParse(
+                camera.SourceReference,
+                out int deviceIndex))
+            {
+                return BadRequest(new
+                {
+                    status = "invalid_camera",
+                    message = "Invalid USB camera device index."
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(camera.ZoneName))
+            {
+                return BadRequest(new
+                {
+                    status = "invalid_camera",
+                    message = "The camera is not assigned to a parking zone."
+                });
+            }
+
+            try
+            {
+                using var upstream =
+                    await _anprService.GetLiveStreamAsync(
+                        deviceIndex,
+                        cancellationToken
+                    );
+
+                if (!upstream.IsSuccessStatusCode)
+                {
+                    var errorContent =
+                        await upstream.Content.ReadAsStringAsync(
+                            cancellationToken
+                        );
+
+                    return new ContentResult
+                    {
+                        StatusCode = (int)upstream.StatusCode,
+                        Content = errorContent,
+                        ContentType = "application/json"
+                    };
+                }
+
+                Response.StatusCode = 200;
+
+                Response.ContentType =
+                    upstream.Content.Headers.ContentType?.ToString()
+                    ?? "multipart/x-mixed-replace; boundary=frame";
+
+                Response.Headers.CacheControl = "no-cache";
+                Response.Headers.Append(
+                    "X-Accel-Buffering",
+                    "no"
+                );
+
+                await using var stream =
+                    await upstream.Content.ReadAsStreamAsync(
+                        cancellationToken
+                    );
+
+                await stream.CopyToAsync(
+                    Response.Body,
+                    cancellationToken
+                );
+
+                return new EmptyResult();
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                // The mobile client disconnected or cancelled the stream.
+                return new EmptyResult();
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(503, new
+                {
+                    status = "service_unavailable",
+                    message = "The ANPR camera streaming service is unavailable."
+                });
+            }
+        }
+
+
+
 
         // GET: api/Parking/dashboard-summary  <-- MOVED HERE from Admin DashboardController
         [HttpGet("dashboard-summary")]

@@ -1,13 +1,15 @@
 
 import sys
 import time
+import cv2
+
 from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 
@@ -48,6 +50,7 @@ search_lock = Lock()
 # --------------------------------------------------
 
 class FindCarRequest(BaseModel):
+
     licensePlate: str = Field(min_length=1, max_length=20)
     timeoutSeconds: int = Field(default=20, ge=5, le=60)
 
@@ -69,6 +72,7 @@ async def lifespan(app: FastAPI):
     print("Initializing SmartMall ANPR service...")
 
     try:
+
         print("Loading YOLO model...")
         model = anpr.load_model()
 
@@ -81,6 +85,7 @@ async def lifespan(app: FastAPI):
         print("ANPR service ready!")
 
     except Exception as error:
+
         initialization_error = str(error)
         print("ANPR initialization failed:", error)
 
@@ -129,6 +134,7 @@ def process_detected_plates(detections, ocr_engine):
 def health_check():
 
     if initialization_error:
+
         return JSONResponse(
             status_code=503,
             content={
@@ -138,6 +144,7 @@ def health_check():
         )
 
     if model is None or reader is None:
+
         return JSONResponse(
             status_code=503,
             content={
@@ -163,6 +170,7 @@ def find_car(request: FindCarRequest):
 
     # Check whether ANPR is initialized.
     if initialization_error or model is None or reader is None:
+
         return JSONResponse(
             status_code=503,
             content={
@@ -173,6 +181,7 @@ def find_car(request: FindCarRequest):
 
     # Prevent simultaneous camera access.
     if not search_lock.acquire(blocking=False):
+
         return JSONResponse(
             status_code=409,
             content={
@@ -193,6 +202,7 @@ def find_car(request: FindCarRequest):
         )
 
         if not target_plate:
+
             return JSONResponse(
                 status_code=400,
                 content={
@@ -209,7 +219,6 @@ def find_car(request: FindCarRequest):
 
         debug_logger = DebugLogger()
 
-        # Use the camera index received from ASP.NET.
         camera = Camera(request.deviceIndex)
 
         detector = PlateDetector(
@@ -240,9 +249,11 @@ def find_car(request: FindCarRequest):
         # ------------------------------------------
 
         try:
+
             camera.start()
 
         except Exception as error:
+
             print("Camera error:", error)
 
             return JSONResponse(
@@ -310,6 +321,7 @@ def find_car(request: FindCarRequest):
                         )
 
                         if match_result["matched"]:
+
                             batch_matched = True
                             break
 
@@ -344,6 +356,7 @@ def find_car(request: FindCarRequest):
                     print("OCR processing error:", error)
 
                 finally:
+
                     ocr_future = None
 
             # --------------------------------------
@@ -411,6 +424,7 @@ def find_car(request: FindCarRequest):
 
         # Wait for active OCR processing to finish.
         if executor is not None:
+
             executor.shutdown(
                 wait=True,
                 cancel_futures=True
@@ -419,3 +433,82 @@ def find_car(request: FindCarRequest):
         search_lock.release()
 
         print("Vehicle search session ended.")
+
+
+# --------------------------------------------------
+# LIVE PARKING CAMERA STREAM
+# --------------------------------------------------
+
+@app.get("/live-stream")
+def live_stream(deviceIndex: int):
+
+    def generate_frames():
+
+        # Prevent simultaneous camera access.
+        if not search_lock.acquire(blocking=False):
+
+            print("Live stream rejected: camera is busy.")
+            return
+
+        camera = None
+
+        try:
+
+            print("Starting live parking camera stream...")
+
+            camera = Camera(deviceIndex)
+            camera.start()
+
+            consecutive_failures = 0
+
+            while True:
+
+                success, frame = camera.read()
+
+                if not success or frame is None:
+
+                    consecutive_failures += 1
+
+                    if consecutive_failures >= 30:
+                        break
+
+                    time.sleep(0.1)
+                    continue
+
+                consecutive_failures = 0
+
+                # Convert camera frame into JPEG.
+                encoded, buffer = cv2.imencode(
+                    ".jpg",
+                    frame
+                )
+
+                if not encoded:
+                    continue
+
+                frame_bytes = buffer.tobytes()
+
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n"
+                    + frame_bytes +
+                    b"\r\n"
+                )
+
+        except Exception as error:
+
+            print("Live stream error:", error)
+
+        finally:
+
+            if camera is not None:
+                camera.release()
+
+            search_lock.release()
+
+            print("Live parking camera stream stopped.")
+
+    return StreamingResponse(
+        generate_frames(),
+        media_type="multipart/x-mixed-replace; boundary=frame"
+    )

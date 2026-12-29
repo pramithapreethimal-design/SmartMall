@@ -8,12 +8,16 @@ export default function FindYourCar() {
   const [parkingDetails, setParkingDetails] = useState(null);
   const [error, setError] = useState("");
   const [isSearching, setIsSearching] = useState(false);
+  const [streamError, setStreamError] = useState(false);
+  const [streamLoading, setStreamLoading] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
 
     setError("");
     setParkingDetails(null);
+    setStreamError(false);
+    setStreamLoading(false);
 
     const plate = licensePlate.trim().toUpperCase();
 
@@ -25,7 +29,6 @@ export default function FindYourCar() {
     setIsSearching(true);
 
     try {
-      // Send the vehicle number to the live ANPR endpoint.
       const response = await api.post(
         "/Parking/find-car-live",
         {
@@ -35,10 +38,11 @@ export default function FindYourCar() {
 
       if (response.data.status === "found") {
         setParkingDetails(response.data);
+        setStreamLoading(true);
       } else {
         setError(
           response.data.message ||
-            "Your vehicle could not be located. Please try again."
+          "Your vehicle could not be located. Please try again."
         );
       }
     } catch (requestError) {
@@ -48,27 +52,27 @@ export default function FindYourCar() {
       if (status === 404) {
         setError(
           responseData?.message ||
-            "Your vehicle was not found. Please try again."
+          "Your vehicle was not found. Please try again."
         );
       } else if (status === 503) {
         setError(
           responseData?.message ||
-            "ANPR camera service is unavailable."
+          "ANPR camera service is unavailable."
         );
       } else if (status === 504) {
         setError(
           responseData?.message ||
-            "Vehicle search timed out. Please try again."
+          "Vehicle search timed out. Please try again."
         );
       } else if (status === 400) {
         setError(
           responseData?.message ||
-            "Please enter a valid vehicle number plate."
+          "Please enter a valid vehicle number plate."
         );
       } else {
         setError(
           responseData?.message ||
-            "Could not look up your vehicle. Please try again."
+          "Could not look up your vehicle. Please try again."
         );
       }
     } finally {
@@ -76,10 +80,17 @@ export default function FindYourCar() {
     }
   }
 
+  // Build the ASP.NET live camera URL.
+  const liveStreamUrl = api.getUri({
+    url: "/Parking/live-stream",
+  });
+
   return (
     <main className="find-car-page">
       <section className="find-car-card">
+
         <h1>Find Your Car</h1>
+
         <p>Find where you parked at SmartMall</p>
 
         <form onSubmit={handleSubmit}>
@@ -96,7 +107,9 @@ export default function FindYourCar() {
             autoComplete="off"
             spellCheck={false}
             value={licensePlate}
-            onChange={(event) => setLicensePlate(event.target.value)}
+            onChange={(event) =>
+              setLicensePlate(event.target.value)
+            }
             disabled={isSearching}
           />
 
@@ -105,10 +118,17 @@ export default function FindYourCar() {
           </button>
         </form>
 
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert" className="find-car-error">
+            {error}
+          </p>
+        )}
 
         {parkingDetails && (
-          <section aria-live="polite">
+          <section
+            className="parking-result"
+            aria-live="polite"
+          >
             <h2>Your Car Location</h2>
 
             <p>{parkingDetails.message}</p>
@@ -123,8 +143,39 @@ export default function FindYourCar() {
               <dt>Camera ID</dt>
               <dd>{parkingDetails.cameraId}</dd>
             </dl>
+
+            <div className="live-camera-section">
+              <h2>Live Parking Camera</h2>
+
+              <p>
+                Viewing the live camera for your parking area.
+              </p>
+
+              {streamLoading && !streamError && (
+                <p>Connecting to parking camera...</p>
+              )}
+
+              {streamError ? (
+                <p role="alert" className="find-car-error">
+                  Unable to load the live parking camera.
+                  Please try again.
+                </p>
+              ) : (
+               <img
+                src={liveStreamUrl}
+                alt="Live parking camera"
+                className="live-camera-feed"
+                onLoad={() => setStreamLoading(false)}
+                onError={() => {
+                  setStreamLoading(false);
+                  setStreamError(true);
+                }}
+              />
+              )}
+            </div>
           </section>
         )}
+
       </section>
     </main>
   );

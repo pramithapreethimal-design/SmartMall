@@ -13,15 +13,22 @@ public class AnprService
         _httpClient = httpClient;
     }
 
+    // Existing vehicle search method
     public async Task<(HttpStatusCode StatusCode, string Content)>
         FindCarAsync(
             string licensePlate,
+            string cameraCode,
+            int deviceIndex,
+            string zone,
             CancellationToken cancellationToken = default)
     {
         var request = new
         {
-            licensePlate = licensePlate,
-            timeoutSeconds = 60
+            licensePlate,
+            timeoutSeconds = 60,
+            cameraId = cameraCode,
+            deviceIndex,
+            zone
         };
 
         using var response = await _httpClient.PostAsJsonAsync(
@@ -35,5 +42,19 @@ public class AnprService
         );
 
         return (response.StatusCode, content);
+    }
+
+    // New live camera streaming method
+    public async Task<HttpResponseMessage> GetLiveStreamAsync(
+        int deviceIndex,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync(
+            $"live-stream?deviceIndex={deviceIndex}",
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken
+        );
+
+        return response;
     }
 }
