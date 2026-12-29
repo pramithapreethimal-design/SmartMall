@@ -34,7 +34,21 @@ namespace SmartMall.API.Controllers
         [HttpGet("slots")]
         public async Task<IActionResult> GetSlots()
         {
-            var slots = await _context.ParkingSlots.ToListAsync();
+            // Calculate occupancy using active parking sessions.
+            // Avoid reading the nonexistent ParkingSlots.IsOccupied column.
+            var slots = await _context.ParkingSlots
+                .Select(slot => new
+                {
+                    id = slot.Id,
+                    slotNumber = slot.SlotNumber,
+                    parkingZoneId = slot.ParkingZoneId,
+
+                    isOccupied = _context.ParkingSessions.Any(session =>
+                        session.ParkingSlotId == slot.Id &&
+                        session.ExitTime == null)
+                })
+                .ToListAsync();
+
             return Ok(slots);
         }
 
@@ -54,8 +68,7 @@ namespace SmartMall.API.Controllers
             return Ok(rates);
         }
 
-        // Existing database-based Find My Car
-        // GET: api/Parking/find-car/ABC-1234
+        // GET: api/Parking/find-car/{licensePlate}
         [HttpGet("find-car/{licensePlate}")]
         public async Task<IActionResult> FindCar(string licensePlate)
         {
@@ -110,6 +123,10 @@ namespace SmartMall.API.Controllers
                 .FirstOrDefaultAsync(z =>
                     z.Id == slot.ParkingZoneId);
 
+            var isOccupied = await _context.ParkingSessions.AnyAsync(s =>
+                s.ParkingSlotId == slot.Id &&
+                s.ExitTime == null);
+
             return Ok(new
             {
                 vehicleId = vehicle.Id,
@@ -118,12 +135,11 @@ namespace SmartMall.API.Controllers
                 zoneName = zone?.Name ?? "Unknown",
                 slotNumber = slot.SlotNumber,
                 entryTime = session.EntryTime,
-                isOccupied = slot.IsOccupied
+                isOccupied = isOccupied
             });
         }
 
         // POST: api/Parking/find-car-live
-        // Live vehicle recognition using ANPR camera
         [HttpPost("find-car-live")]
         public async Task<IActionResult> FindCarLive(
             [FromBody] FindCarLiveRequest request,

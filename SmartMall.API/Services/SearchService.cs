@@ -467,9 +467,9 @@ public class SearchService
                 new SearchResultDto
                 {
                     Id = (int)r.Id,
-                    Name = $"Parking rate - {r.VehicleType}",
+                    Name = $"Parking rate - {r.RateName}",
                     Category = "Parking",
-                    Detail = $"{r.RatePerHour:0.00} per hour"
+                    Detail = $"{r.HourlyRate:0.00} per hour"
                 }));
         }
 

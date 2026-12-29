@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Net.Http;
@@ -65,16 +66,16 @@ namespace SmartMall.Kiosk
 
                 _rates.Clear();
 
-                foreach (ParkingRateDto rate in
-                         result ?? new List<ParkingRateDto>())
+                if (result != null)
                 {
-                    string type = rate.VehicleType?.Trim() ?? string.Empty;
-
-                    _rates.Add(new ParkingRateCard
+                    foreach (var rate in result)
                     {
-                        VehicleType = type,
-                        RatePerHour = rate.RatePerHour
-                    });
+                        _rates.Add(new ParkingRateCard
+                        {
+                            VehicleType = rate.RateName,
+                            RatePerHour = rate.HourlyRate
+                        });
+                    }
                 }
 
                 if (_rates.Count == 0)
@@ -132,15 +133,23 @@ namespace SmartMall.Kiosk
             Close();
         }
 
+        // Matches the actual ParkingRates database/API response.
         public class ParkingRateDto
         {
-            public int Id { get; set; }
+            public long Id { get; set; }
 
-            public string VehicleType { get; set; } = string.Empty;
+            public string RateName { get; set; } = string.Empty;
 
-            public decimal RatePerHour { get; set; }
+            public decimal HourlyRate { get; set; }
+
+            public DateTime EffectiveFrom { get; set; }
+
+            public DateTime? EffectiveTo { get; set; }
+
+            public bool IsActive { get; set; }
         }
 
+        // Keeps the existing XAML bindings unchanged.
         public class ParkingRateCard
         {
             public string VehicleType { get; set; } = string.Empty;
