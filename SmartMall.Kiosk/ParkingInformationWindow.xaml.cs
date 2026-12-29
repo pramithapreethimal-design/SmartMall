@@ -34,7 +34,7 @@ namespace SmartMall.Kiosk
         {
             // Mobile website address
             const string parkingPageUrl =
-                "http://10.155.106.1:5173/?mode=find-car";
+                "http://10.110.70.1:5173/?mode=find-car";
 
             try
             {

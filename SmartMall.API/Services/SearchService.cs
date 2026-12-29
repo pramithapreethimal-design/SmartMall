@@ -471,6 +471,16 @@ public class SearchService
                     Category = "Parking",
                     Detail = $"{r.HourlyRate:0.00} per hour"
                 }));
+            results.AddRange(rates
+    .Where(r => r.IsActive)
+    .Select(r =>
+        new SearchResultDto
+        {
+            Id = (int)r.Id,
+            Name = $"Parking rate - {r.RateName}",
+            Category = "Parking",
+            Detail = $"{r.HourlyRate:0.00} per hour"
+        }));
         }
 
         return results;
