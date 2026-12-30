@@ -417,10 +417,29 @@ def search_customer_data(search_term: str):
                 cursor.execute("""
                     SELECT
                         pf."Name" AS floor,
-                        pf."VehicleType" AS vehicle_type,
-                        pf."TotalSpots" AS total_spots,
-                        pf."AvailableSpots" AS reported_available_spots
-                    FROM "ParkingFloors" pf
+                        COUNT(ps."Id") AS total_spots,
+                        COUNT(ps."Id") FILTER (
+                            WHERE ps."Id" IS NOT NULL
+                              AND active_session."Id" IS NULL
+                        ) AS available_spots,
+                        COUNT(ps."Id") FILTER (
+                            WHERE ps."Id" IS NOT NULL
+                              AND active_session."Id" IS NOT NULL
+                        ) AS occupied_spots
+                    FROM public."ParkingFloors" pf
+                    LEFT JOIN public."ParkingZones" pz
+                        ON pz."ParkingFloorId" = pf."Id"
+                    LEFT JOIN public."ParkingSlots" ps
+                        ON ps."ParkingZoneId" = pz."Id"
+                    LEFT JOIN LATERAL (
+                        SELECT sess."Id"
+                        FROM public."ParkingSessions" sess
+                        WHERE sess."ParkingSlotId" = ps."Id"
+                          AND sess."ExitTime" IS NULL
+                        ORDER BY sess."EntryTime" DESC NULLS LAST
+                        LIMIT 1
+                    ) active_session ON TRUE
+                    GROUP BY pf."Id", pf."Name"
                     ORDER BY pf."Id";
                 """)
 
@@ -436,10 +455,23 @@ def search_customer_data(search_term: str):
                     SELECT
                         pz."Name" AS zone,
                         ps."SlotNumber" AS slot_number,
-                        ps."IsOccupied" AS is_occupied
-                    FROM "ParkingSlots" ps
-                    LEFT JOIN "ParkingZones" pz
+                        (active_session."Id" IS NOT NULL) AS is_occupied,
+                        CASE
+                            WHEN active_session."Id" IS NOT NULL
+                                THEN 'Occupied'
+                            ELSE 'Available'
+                        END AS status
+                    FROM public."ParkingSlots" ps
+                    LEFT JOIN public."ParkingZones" pz
                         ON ps."ParkingZoneId" = pz."Id"
+                    LEFT JOIN LATERAL (
+                        SELECT sess."Id"
+                        FROM public."ParkingSessions" sess
+                        WHERE sess."ParkingSlotId" = ps."Id"
+                          AND sess."ExitTime" IS NULL
+                        ORDER BY sess."EntryTime" DESC NULLS LAST
+                        LIMIT 1
+                    ) active_session ON TRUE
                     ORDER BY pz."Name", ps."SlotNumber";
                 """)
 
@@ -453,9 +485,17 @@ def search_customer_data(search_term: str):
 
                 cursor.execute("""
                     SELECT
-                        "VehicleType" AS vehicle_type,
-                        "RatePerHour" AS rate_per_hour
-                    FROM "ParkingRates"
+                        "RateName" AS rate_name,
+                        "HourlyRate" AS hourly_rate,
+                        "EffectiveFrom" AS effective_from,
+                        "EffectiveTo" AS effective_to
+                    FROM public."ParkingRates"
+                    WHERE "IsActive" = TRUE
+                      AND "EffectiveFrom" <= NOW()
+                      AND (
+                          "EffectiveTo" IS NULL
+                          OR "EffectiveTo" >= NOW()
+                      )
                     ORDER BY "Id";
                 """)
 
@@ -690,7 +730,6 @@ ORDER BY e."Name";
 
 from psycopg2.extras import RealDictCursor
 
-
 def search_parking_availability():
     conn = get_db_connection()
 
@@ -698,12 +737,31 @@ def search_parking_availability():
         with conn.cursor(cursor_factory=RealDictCursor) as cursor:
             cursor.execute("""
                 SELECT
-                    "Name" AS floor,
-                    "AvailableSpots" AS available_spots,
-                    "TotalSpots" AS total_spots,
-                    "VehicleType" AS vehicle_type
-                FROM public."ParkingFloors"
-                ORDER BY "Id";
+                    pf."Name" AS floor,
+                    COUNT(ps."Id") AS total_spots,
+                    COUNT(ps."Id") FILTER (
+                        WHERE ps."Id" IS NOT NULL
+                          AND active_session."Id" IS NULL
+                    ) AS available_spots,
+                    COUNT(ps."Id") FILTER (
+                        WHERE ps."Id" IS NOT NULL
+                          AND active_session."Id" IS NOT NULL
+                    ) AS occupied_spots
+                FROM public."ParkingFloors" pf
+                LEFT JOIN public."ParkingZones" pz
+                    ON pz."ParkingFloorId" = pf."Id"
+                LEFT JOIN public."ParkingSlots" ps
+                    ON ps."ParkingZoneId" = pz."Id"
+                LEFT JOIN LATERAL (
+                    SELECT sess."Id"
+                    FROM public."ParkingSessions" sess
+                    WHERE sess."ParkingSlotId" = ps."Id"
+                      AND sess."ExitTime" IS NULL
+                    ORDER BY sess."EntryTime" DESC NULLS LAST
+                    LIMIT 1
+                ) active_session ON TRUE
+                GROUP BY pf."Id", pf."Name"
+                ORDER BY pf."Id";
             """)
 
             return cursor.fetchall()
@@ -711,25 +769,28 @@ def search_parking_availability():
     finally:
         conn.close()
 
-
 def search_parking_rates():
     conn = get_db_connection()
-
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cursor:
             cursor.execute("""
                 SELECT
-                    "VehicleType" AS vehicle_type,
-                    "RatePerHour" AS rate_per_hour
+                    "RateName" AS rate_name,
+                    "HourlyRate" AS hourly_rate,
+                    "EffectiveFrom" AS effective_from,
+                    "EffectiveTo" AS effective_to
                 FROM public."ParkingRates"
+                WHERE "IsActive" = TRUE
+                  AND "EffectiveFrom" <= NOW()
+                  AND (
+                      "EffectiveTo" IS NULL
+                      OR "EffectiveTo" >= NOW()
+                  )
                 ORDER BY "Id";
             """)
-
             return cursor.fetchall()
-
     finally:
         conn.close()
-
 
 def search_parking_zones():
     conn = get_db_connection()
@@ -751,7 +812,6 @@ def search_parking_zones():
     finally:
         conn.close()
 
-
 def search_parking_slots():
     conn = get_db_connection()
 
@@ -760,10 +820,10 @@ def search_parking_slots():
             cursor.execute("""
                 SELECT
                     ps."SlotNumber" AS slot_number,
-                    ps."IsOccupied" AS is_occupied,
+                    (active_session."Id" IS NOT NULL) AS is_occupied,
                     CASE
-                        WHEN ps."IsOccupied" = TRUE
-                        THEN 'Occupied'
+                        WHEN active_session."Id" IS NOT NULL
+                            THEN 'Occupied'
                         ELSE 'Available'
                     END AS status,
                     pz."Name" AS zone_name,
@@ -773,6 +833,14 @@ def search_parking_slots():
                     ON ps."ParkingZoneId" = pz."Id"
                 LEFT JOIN public."ParkingFloors" pf
                     ON pz."ParkingFloorId" = pf."Id"
+                LEFT JOIN LATERAL (
+                    SELECT sess."Id"
+                    FROM public."ParkingSessions" sess
+                    WHERE sess."ParkingSlotId" = ps."Id"
+                      AND sess."ExitTime" IS NULL
+                    ORDER BY sess."EntryTime" DESC NULLS LAST
+                    LIMIT 1
+                ) active_session ON TRUE
                 ORDER BY pz."Name", ps."SlotNumber";
             """)
 

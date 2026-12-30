@@ -10,7 +10,7 @@ from app.rag.orchestrator import retrieve_with_orchestrator
 answer_llm = ChatOpenAI(
     model=settings.OPENAI_CHAT_MODEL,
     api_key=settings.OPENAI_API_KEY,
-    temperature=0
+    
 )
 
 

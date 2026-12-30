@@ -20,6 +20,7 @@ from app.services.supabase_service import (
     search_parking_slots as db_search_parking_slots
 )
 
+
 @tool
 def search_shops(query: str) -> str:
     """
@@ -54,6 +55,7 @@ Closing Time: {shop.get('close_time', 'Not available')}
         )
 
     return "\n".join(results)
+
 
 @tool
 def search_food_dining(query: str) -> str:
@@ -171,6 +173,7 @@ Valid Until: {valid_until}
 
     return "\n".join(results)
 
+
 @tool
 def search_entertainment(query: str) -> str:
     """
@@ -191,12 +194,11 @@ def search_entertainment(query: str) -> str:
     results = []
 
     for item in entertainment_items:
-
-        # Ignore placeholder values such as "1"
         description = item.get("description")
         open_time = item.get("open_time")
         close_time = item.get("close_time")
 
+        # Ignore placeholder values such as "1"
         if description == "1":
             description = None
 
@@ -225,8 +227,12 @@ Closing Time: {close_time or 'Not available'}
 def search_parking_availability(query: str = "") -> str:
     """
     Search overall parking availability by floor.
-    Use for questions about available parking spaces,
-    total parking capacity and parking availability.
+
+    Use for questions about:
+    - Available parking spaces
+    - Total parking capacity
+    - Occupied parking spaces
+    - Parking availability by floor
     """
 
     results = db_search_parking_availability()
@@ -234,22 +240,32 @@ def search_parking_availability(query: str = "") -> str:
     if not results:
         return "No parking availability information found."
 
-    return "\n".join(
-        f"Floor: {row['floor']}\n"
-        f"Available spots: {row['available_spots']}\n"
-        f"Total spots: {row['total_spots']}\n"
-        f"Vehicle type: {row['vehicle_type']}"
-        for row in results
-    )
+    formatted_results = []
 
+    for row in results:
+        formatted_results.append(
+            f"""
+Floor: {row.get('floor', 'Unknown')}
+Total spots: {row.get('total_spots', 0)}
+Available spots: {row.get('available_spots', 0)}
+Occupied spots: {row.get('occupied_spots', 0)}
+"""
+        )
+
+    return "\n".join(formatted_results)
 
 
 @tool
 def search_parking_rates(vehicle_type: str = "") -> str:
     """
     Search hourly parking rates.
-    Use for questions about parking fees and rates
-    for cars, bikes and vans.
+
+    Use for questions about:
+    - Parking fees
+    - Hourly parking rates
+    - Car parking rates
+    - Motorcycle parking rates
+    - Standard and VIP parking rates
     """
 
     results = db_search_parking_rates()
@@ -257,47 +273,73 @@ def search_parking_rates(vehicle_type: str = "") -> str:
     if vehicle_type:
         results = [
             row for row in results
-            if vehicle_type.lower() in row["vehicle_type"].lower()
+            if vehicle_type.lower() in (
+                row.get("rate_name") or ""
+            ).lower()
         ]
 
     if not results:
         return "No parking rate information found."
 
-    return "\n".join(
-        f"Vehicle: {row['vehicle_type']}\n"
-        f"Rate: Rs. {row['rate_per_hour']} per hour"
-        for row in results
-    )
+    formatted_results = []
 
+    for row in results:
+        formatted_results.append(
+            f"""
+Rate name: {row.get('rate_name', 'Not available')}
+Hourly rate: Rs. {row.get('hourly_rate', 'Not available')}
+Effective from: {row.get('effective_from', 'Not available')}
+Effective until: {row.get('effective_to') or 'No expiry date'}
+"""
+        )
+
+    return "\n".join(formatted_results)
 
 
 @tool
 def search_parking_slots(query: str = "") -> str:
     """
     Search individual parking slots and their status.
-    Use for questions about specific slots, parking zones,
-    and occupied or available parking spaces.
+
+    Use for questions about:
+    - Specific parking slots
+    - Parking zones
+    - Occupied parking spaces
+    - Available parking spaces
+    - Parking slot locations
     """
 
     results = db_search_parking_slots()
 
     if query:
+        query_lower = query.lower()
+
         results = [
             row for row in results
-            if query.lower() in row["slot_number"].lower()
-            or query.lower() in row["zone_name"].lower()
+            if query_lower in (
+                row.get("slot_number") or ""
+            ).lower()
+            or query_lower in (
+                row.get("zone_name") or ""
+            ).lower()
+            or query_lower in (
+                row.get("parking_floor") or ""
+            ).lower()
         ]
 
     if not results:
         return "No matching parking slots found."
 
-    return "\n".join(
-        f"Slot: {row['slot_number']}\n"
-        f"Status: {row['status']}\n"
-        f"Zone: {row['zone_name']}\n"
-        f"Floor: {row['parking_floor']}"
-        for row in results
-    )
+    formatted_results = []
 
+    for row in results:
+        formatted_results.append(
+            f"""
+Slot: {row.get('slot_number', 'Unknown')}
+Status: {row.get('status', 'Unknown')}
+Zone: {row.get('zone_name', 'Unknown')}
+Floor: {row.get('parking_floor', 'Unknown')}
+"""
+        )
 
-
+    return "\n".join(formatted_results)

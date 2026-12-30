@@ -1,22 +1,47 @@
 
 import os
+import logging
 import tempfile
+
 from pathlib import Path
-from pydantic import BaseModel
 from enum import Enum
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+
+from pydantic import BaseModel, Field
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    UploadFile,
+    File,
+    Form
+)
 
 from app.rag.answer_generator import generate_answer
 from app.rag.document_loader import load_pdf
 from app.rag.text_splitter import split_documents
 from app.rag.vector_store import store_documents, ALLOWED_NAMESPACES
 
+
+# --------------------------------------------------
+# LOGGING CONFIGURATION
+# --------------------------------------------------
+
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 
 
+# --------------------------------------------------
+# REQUEST MODELS
+# --------------------------------------------------
+
 class QuestionRequest(BaseModel):
-    question: str
-    
+    question: str = Field(
+        ...,
+        min_length=1,
+        description="Question asked by the SmartMall visitor"
+    )
+
+
 class DocumentNamespace(str, Enum):
     policies = "policies"
     guides = "guides"
@@ -24,23 +49,74 @@ class DocumentNamespace(str, Enum):
     security = "security"
 
 
+# --------------------------------------------------
+# RAG API HEALTH CHECK
+# --------------------------------------------------
+
+@router.get("/health")
+def rag_health_check():
+
+    return {
+        "status": "healthy",
+        "service": "GCC SmartMall RAG",
+        "openai_key_configured": bool(
+            os.getenv("OPENAI_API_KEY")
+        ),
+        "pinecone_key_configured": bool(
+            os.getenv("PINECONE_API_KEY")
+        )
+    }
+
+
+# --------------------------------------------------
+# ASK QUESTION
+# --------------------------------------------------
+
 @router.post("/ask")
 def ask_question(request: QuestionRequest):
 
+    question = request.question.strip()
+
+    if not question:
+        raise HTTPException(
+            status_code=400,
+            detail="Question cannot be empty."
+        )
+
     try:
-        answer = generate_answer(request.question)
+
+        logger.info(
+            "Received RAG question: %s",
+            question
+        )
+
+        answer = generate_answer(question)
+
+        logger.info(
+            "RAG answer generated successfully."
+        )
 
         return {
-            "question": request.question,
+            "question": question,
             "answer": answer
         }
 
     except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to generate an AI answer."
+
+        # Print the complete traceback in terminal
+        logger.exception(
+            "Error occurred while generating RAG answer."
         )
 
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to generate an AI answer. Check server logs for details."
+        )
+
+
+# --------------------------------------------------
+# UPLOAD PDF
+# --------------------------------------------------
 
 @router.post("/upload-pdf")
 def upload_pdf(
@@ -52,33 +128,48 @@ def upload_pdf(
     temp_path = None
 
     try:
-        # Validate file extension
-        if Path(file.filename or "").suffix.lower() != ".pdf":
+
+        # Validate filename
+        if not file.filename:
+            raise HTTPException(
+                status_code=400,
+                detail="Filename is required."
+            )
+
+        # Validate PDF extension
+        if Path(file.filename).suffix.lower() != ".pdf":
             raise HTTPException(
                 status_code=400,
                 detail="Only PDF files are allowed."
             )
 
         # Validate namespace
-        if namespace not in ALLOWED_NAMESPACES:
+        if namespace.value not in ALLOWED_NAMESPACES:
             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid namespace. Allowed: {sorted(ALLOWED_NAMESPACES)}"
+                detail=(
+                    f"Invalid namespace. Allowed: "
+                    f"{sorted(ALLOWED_NAMESPACES)}"
+                )
             )
 
         # Read uploaded file
         file_content = file.file.read()
 
+        # Validate file size (10 MB)
+        max_file_size = 10 * 1024 * 1024
+
+        if len(file_content) > max_file_size:
+            raise HTTPException(
+                status_code=413,
+                detail="PDF file must be 10 MB or smaller."
+            )
+
+        # Validate PDF signature
         if not file_content.startswith(b"%PDF-"):
             raise HTTPException(
                 status_code=400,
                 detail="Invalid PDF file."
-            )
-
-        if len(file_content) > 10 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail="PDF file must be 10 MB or smaller."
             )
 
         # Generate document title
@@ -86,6 +177,12 @@ def upload_pdf(
             title.strip()
             if title and title.strip()
             else Path(file.filename).stem
+        )
+
+        logger.info(
+            "Starting PDF upload: %s | Namespace: %s",
+            document_title,
+            namespace.value
         )
 
         # Save PDF temporarily
@@ -106,7 +203,7 @@ def upload_pdf(
                 detail="No readable content found in the PDF."
             )
 
-        # Split into chunks
+        # Split documents into chunks
         chunks = split_documents(documents)
 
         if not chunks:
@@ -115,7 +212,13 @@ def upload_pdf(
                 detail="Unable to create document chunks."
             )
 
-        # Upload chunks to Pinecone
+        logger.info(
+            "PDF processed. Pages: %d | Chunks: %d",
+            len(documents),
+            len(chunks)
+        )
+
+        # Store chunks in Pinecone
         response = store_documents(
             chunks=chunks,
             title=document_title,
@@ -123,11 +226,16 @@ def upload_pdf(
             namespace=namespace.value
         )
 
+        logger.info(
+            "PDF uploaded successfully: %s",
+            document_title
+        )
+
         return {
             "message": "PDF uploaded successfully!",
             "filename": file.filename,
             "title": document_title,
-            "namespace": namespace,
+            "namespace": namespace.value,
             "total_pages": len(documents),
             "total_chunks": len(chunks),
             "uploaded_count": response.upserted_count
@@ -136,16 +244,22 @@ def upload_pdf(
     except HTTPException:
         raise
 
-    except Exception as e:
-        print(f"PDF upload error: {e}")
+    except Exception:
+
+        logger.exception(
+            "Error occurred while processing PDF upload."
+        )
 
         raise HTTPException(
             status_code=500,
-            detail="Unable to process and upload PDF."
+            detail="Unable to process and upload PDF. Check server logs for details."
         )
 
     finally:
+
+        # Remove temporary PDF
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
 
+        # Close uploaded file
         file.file.close()

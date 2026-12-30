@@ -38,14 +38,19 @@ def reciprocal_rank_fusion(search_results):
             for rank, match in enumerate(matches, start=1):
 
                 document_id = (namespace, match.id)
+
                 if document_id not in fused_results:
 
                     fused_results[document_id] = {
                         "id": match.id,
                         "score": 0.0,
                         "chunk_text": getattr(match, "chunk_text", ""),
-                        "title": getattr(match, "title", "Untitled document"),
-                        "category": getattr(match, "category", namespace),
+                        "title": getattr(
+                            match, "title", "Untitled document"
+                        ),
+                        "category": getattr(
+                            match, "category", namespace
+                        ),
                         "source": getattr(match, "source", ""),
                         "page": getattr(match, "page", None),
                         "namespace": namespace,

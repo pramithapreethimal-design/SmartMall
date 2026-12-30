@@ -12,7 +12,7 @@ class Settings:
 
     OPENAI_CHAT_MODEL = os.getenv(
         "OPENAI_CHAT_MODEL",
-        "gpt-4o-mini"
+        "gpt-6.1-terra"
     )
 
     OPENAI_EMBEDDING_MODEL = os.getenv(

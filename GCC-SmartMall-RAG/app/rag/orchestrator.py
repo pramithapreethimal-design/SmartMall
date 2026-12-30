@@ -40,7 +40,7 @@ TOOL_MAP = {
 llm = ChatOpenAI(
     model=settings.OPENAI_CHAT_MODEL,
     api_key=settings.OPENAI_API_KEY,
-    temperature=0
+    
 )
 
 llm_with_tools = llm.bind_tools(AVAILABLE_TOOLS)
