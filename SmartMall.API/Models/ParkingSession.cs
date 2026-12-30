@@ -1,4 +1,6 @@
-﻿using System;
+﻿
+using System;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SmartMall.API.Models
 {
@@ -9,40 +11,35 @@ namespace SmartMall.API.Models
         public int VehicleId { get; set; }
         public Vehicle? Vehicle { get; set; }
 
-        // Nullable because ANPR can identify a zone
-        // without identifying an individual parking bay.
+        // Parking slot information
         public int? ParkingSlotId { get; set; }
         public ParkingSlot? ParkingSlot { get; set; }
-        public DateTime EntryTime { get; set; }
-        public DateTime? ExitTime { get; set; }
 
-    }
-        
-        
-
-        // Last known location.
+        // Last known parking location
         public int? ParkingZoneId { get; set; }
         public ParkingZone? ParkingZone { get; set; }
 
+        // Entry camera
         public int? EntryCameraId { get; set; }
         public ParkingCamera? EntryCamera { get; set; }
 
+        // Exit camera
         public int? ExitCameraId { get; set; }
         public ParkingCamera? ExitCamera { get; set; }
 
+        // Last detected camera
         public int? LastDetectedCameraId { get; set; }
         public ParkingCamera? LastDetectedCamera { get; set; }
 
+        // Session timestamps
         public DateTime EntryTime { get; set; }
-
         public DateTime? ExitTime { get; set; }
-
         public DateTime? LastDetectedAt { get; set; }
 
-        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        [NotMapped]
         public bool IsActive => ExitTime == null;
 
-        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        [NotMapped]
         public TimeSpan? Duration =>
             ExitTime.HasValue
                 ? ExitTime.Value - EntryTime
